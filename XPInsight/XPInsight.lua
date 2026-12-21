@@ -4,13 +4,14 @@ frame:SetMovable(true)
 frame:SetClampedToScreen(true)
 frame:EnableMouse(true)
 frame:RegisterForDrag("LeftButton")
-frame:SetSize(160, 22)
-local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+frame:SetSize(120, 16)
+local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 label:SetPoint("CENTER")
 label:SetShadowOffset(1, -1)
 
 local last, level, rested, perKill, pending
 local gains = {}
+local expiry, displayed
 local function readable(v)
     return not issecretvalue or not issecretvalue(v)
 end
@@ -32,17 +33,19 @@ frame:SetScript("OnDragStop", function(self)
 end)
 
 local function estimateTime(now, remaining)
-    while gains[1] and now - gains[1].time > 300 do table.remove(gains, 1) end
+    while gains[1] and now - gains[1].time >= 300 do table.remove(gains, 1) end
     if #gains < 3 then return end
-    local elapsed = now - gains[1].time
+    local elapsed = gains[#gains].time - gains[1].time
     if elapsed < 30 then return end
     local total = 0
     for i = 2, #gains do total = total + gains[i].xp end
     local seconds = math.ceil(remaining * elapsed / total)
-    return string.format("%dm %02ds", math.floor(seconds / 60), seconds % 60)
+    if seconds < 60 then return seconds .. "s" end
+    return math.ceil(seconds / 60) .. "m"
 end
 
 local function render()
+    if expiry then expiry:Cancel(); expiry = nil end
     local cap = UnitXPMax("player")
     if not readable(cap) or not last or cap <= last or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()) then
         frame:Hide()
@@ -56,9 +59,16 @@ local function render()
     end
     parts[#parts + 1] = "|cffffffff" .. BreakUpLargeNumbers(left) .. " XP|r"
     local eta = estimateTime(GetTime(), left)
-    if eta then parts[#parts + 1] = "|cffc2deea" .. eta .. "|r" end
-    label:SetText(table.concat(parts, "  |cffa6bcc8|||r  "))
-    frame:SetWidth(label:GetStringWidth() + 12)
+    if eta then
+        parts[#parts + 1] = "|cffc2deea" .. eta .. "|r"
+        expiry = C_Timer.NewTimer(math.max(0.1, gains[1].time + 300 - GetTime()), render)
+    end
+    local line = table.concat(parts, " |cffa6bcc8|||r ")
+    if line ~= displayed then
+        displayed = line
+        label:SetText(line)
+        frame:SetWidth(label:GetStringWidth() + 6)
+    end
     frame:Show()
 end
 
@@ -67,7 +77,7 @@ local function settle()
     local batch = pending
     pending = nil
     if not batch then return end
-    if batch.count == 1 and batch.amount == batch.delta and not batch.invalid then
+    if batch.count == 1 and batch.delta > 0 and batch.amount == batch.delta and not batch.invalid then
         perKill = batch.amount
     elseif batch.count > 1 or batch.kill or batch.invalid then
         perKill = nil
@@ -111,7 +121,9 @@ local function record(event, message)
             end
         end
     end
-    render()
+    if not pending and (reset or changed or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_REGEN_ENABLED") then
+        render()
+    end
 end
 
 frame:RegisterEvent("ADDON_LOADED")
@@ -121,7 +133,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         self:UnregisterEvent(event)
         XPInsightDB = XPInsightDB or {}
         position()
-        for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE",
+        for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_REGEN_ENABLED",
             "CHAT_MSG_COMBAT_XP_GAIN", "GROUP_ROSTER_UPDATE", "UPDATE_EXHAUSTION"}) do
             self:RegisterEvent(name)
         end
@@ -134,7 +146,6 @@ frame:SetScript("OnEvent", function(self, event, arg)
                 print("XP Insight: Shift-drag to move. /xpi reset restores the position.")
             end
         end
-        C_Timer.NewTicker(1, function() record("TICK") end)
     else
         record(event, arg)
     end
