@@ -7,7 +7,24 @@ function frame:SetText(s) text = s end
 function frame:GetStringWidth() return 100 end
 function frame:Show() visible = true end
 function frame:Hide() visible = false end
-function CreateFrame() return frame end
+local controls, panel = {}
+function CreateFrame(kind, _, parent)
+    if parent == UIParent and not panel then return frame end
+    local obj = setmetatable({}, {__index = frame})
+    function obj:SetScript(key, fn) self[key] = fn end
+    function obj:SetText(value) self.caption = value end
+    if kind == "Button" then controls[#controls + 1] = obj end
+    return obj
+end
+UIParent = {}
+Settings = {
+    RegisterCanvasLayoutCategory = function(p, name)
+        assert(name == "XP Insight")
+        panel = p
+        return p
+    end,
+    RegisterAddOnCategory = function(p) assert(p == panel) end,
+}
 function UnitXP() return xp end
 function UnitXPMax() return 5000 end
 function UnitLevel() return level end
@@ -67,44 +84,70 @@ cmd("time hm")
 now = 391
 expire()
 assert(not text:find("26m") and not expire)
-bonus = 100
-fire("UPDATE_EXHAUSTION")
-noKills()
-kill()
-timer()
-check("36 kills")
-bonus = nil
-fire("UPDATE_EXHAUSTION")
-noKills()
-kill()
-kill()
-timer()
-noKills()
-kill()
-timer()
+check("37 kills")
+fire("PLAYER_ENTERING_WORLD")
 fire("GROUP_ROSTER_UPDATE")
-noKills()
-for _, name in ipairs({"Well Fed", "Well-Rested"}) do
-    kill()
-    timer()
-    assert(text:find(" kills"))
-    buffs[name] = {applications = 1}
-    fire("UNIT_AURA", "player")
-    noKills()
-    kill()
-    timer()
-    buffs[name].applications = 2
-    fire("UNIT_AURA", "player")
-    noKills()
-    buffs[name] = nil
-    fire("UNIT_AURA", "player")
-end
-level, xp = 11, 1
+check("37 kills")
+kill()
+kill()
+timer()
+check("35 kills")
+assert(XPInsightDB.baseXP == 115)
+
+-- Establish 100 XP per kill with exactly 100 kills left.
+function UnitXPMax() return 11000 end
+level, xp = 11, 900
 fire("PLAYER_XP_UPDATE")
-noKills()
-check("4999 XP")
+local function award(amount, isKill)
+    local prefix = isKill and "Wolf dies, you gain " or "You gain "
+    fire("CHAT_MSG_COMBAT_XP_GAIN", prefix .. amount .. " experience.")
+    xp = xp + amount
+    fire("PLAYER_XP_UPDATE")
+    timer()
+end
+award(100, true)
+check("100 kills")
+local function bonuses(food, sleep, pool)
+    buffs["Well Fed"] = food and {applications = 0} or nil
+    buffs["Well-Rested"] = sleep > 0 and {applications = sleep} or nil
+    bonus = pool
+    fire("UNIT_AURA", "player")
+    fire("UPDATE_EXHAUSTION")
+end
+for _, row in ipairs({
+    {true, 0, 0, 96}, {false, 1, 0, 100}, {false, 2, 0, 99},
+    {false, 3, 0, 98}, {true, 3, 0, 93}, {false, 0, 10000, 50},
+    {true, 0, 10000, 48}, {false, 3, 10000, 49}, {true, 3, 10000, 47},
+    {false, 0, 2000, 90},
+}) do
+    bonuses(row[1], row[2], row[3])
+    check("100 |cff66aaff(" .. row[4] .. ")")
+end
+panel.OnShow()
+controls[1].OnClick()
+assert(XPInsightDB.time == "clock")
+controls[2].OnClick()
+check("100 kills")
+controls[2].OnClick()
+award(4000, false)
+check("60 |cff66aaff(50)")
+bonuses(false, 0, 0)
+check("60 kills")
+bonuses(true, 0, 0)
+award(105, true)
+assert(XPInsightDB.baseXP == 100)
+bonuses(true, 3, 2000)
+award(216, true)
+assert(XPInsightDB.baseXP == 100)
+bonuses(false, 0, 60)
+award(130, true)
+assert(XPInsightDB.baseXP == 100)
+bonuses(false, 0, 0)
+level, xp = 12, 1
+fire("PLAYER_XP_UPDATE")
+check("110 kills")
 assert(visible and not text:find("c2deea"))
-xp = 5000
+xp = 11000
 fire("PLAYER_XP_UPDATE")
 timer()
 assert(not visible)
