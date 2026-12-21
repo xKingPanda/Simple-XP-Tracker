@@ -1,29 +1,19 @@
-# Publishing XP Insight
+# Publishing Simple XP Tracker
 
-## Prepare a build
+## One-time setup
 
-1. Merge the reviewed change on GitHub. Match the addon's TOC version to the planned release, for example `0.1.0-beta.1`.
-2. Zip the runtime folder. Opening the ZIP should show one folder, `XPInsight/`, containing `XPInsight.toc` and its Lua files. GitHub's automatic source archive includes the repository wrapper and is unsuitable for installation.
-3. Extract the ZIP into the Forever client's `Interface/AddOns` directory. Test a fresh install, a solo kill, a quest reward, a level change and widget placement after `/reload`. Record the game version and any limitations.
-4. Tag the tested commit, for example `v0.1.0-beta.1`. Attach the tested ZIP to the matching GitHub release. Mark testing builds as prereleases.
+1. Create the [CurseForge project](https://authors.curseforge.com/#/projects/create/choose-game) for World of Warcraft and complete its listing. Record the numeric project ID.
+2. Under GitHub Settings > Secrets and variables > Actions, create repository variable `CF_PROJECT_ID`. Store a [CurseForge upload token](https://authors.curseforge.com/#/account/api-tokens) as repository secret `CF_API_TOKEN`. Never commit the token.
+3. Confirm that the supported Forever version in the workflow matches the tested client. The workflow queries the [Upload API](https://support.curseforge.com/support/solutions/articles/9000197321-curseforge-upload-api) for its numeric ID and stops on missing or ambiguous matches.
 
-## Create the CurseForge listing once
+## Practice without publishing
 
-Open [Create a project](https://authors.curseforge.com/#/projects/create/choose-game) and select **World of Warcraft** and **Addons**. Check name availability, choose a relevant category and select the project's license. Provide an original square PNG logo at least 400 pixels wide, an English summary and a description covering controls, supported clients and estimate limitations. Include a gameplay screenshot and links to the GitHub repository and issue tracker.
+Select Actions > Test and package > Run workflow. Inspect the checks, then download the artifact and extract the outer wrapper. The inner ZIP should contain one SimpleXPTracker folder. Pull requests, main pushes and manual runs never submit files.
 
-The first file submission starts moderation. For public testing, choose **Beta**. Share the approved beta file page directly with testers. The project guide says a Beta can enable app sync, while the file guide requires a Release. Plan on an approved **Release** for default app distribution.
+## Publish a tested build
 
-## Upload each version
+Update the TOC version and changelog in a pull request. Test a clean installation and an upgrade on Forever. Confirm solo kills, quest rewards, bonus changes and placement after reload. Merge after checks pass.
 
-1. In the [author dashboard](https://authors.curseforge.com/), open **Projects > XP Insight > Edit > Files > Upload file**.
-2. Upload the same ZIP attached to the GitHub release. Choose the release channel and **WoW Forever** with the tested game version. List only clients that passed testing.
-3. Add a short changelog describing player-visible changes and known issues. Submit the file and check its moderation status.
-4. After approval, verify that the CurseForge app offers the build for the appropriate channel and client. For updates, install over the previous version and confirm that saved widget placement survives.
+Publish a GitHub release from that commit. Use a tag matching the TOC with a v prefix and include player-facing release notes. Mark alpha and beta builds as prereleases. For example, v0.1.0-alpha.7 publishes to Alpha, v0.1.0-beta.1 to Beta and v0.1.0 to Release. A tag alone does nothing.
 
-Keep the same CurseForge project and addon folder for updates. A GitHub tag alone does not upload a file to CurseForge.
-
-## CurseForge references
-
-- [Project setup and submission](https://support.curseforge.com/support/solutions/articles/9000197241-creating-and-submitting-a-project)
-- [Logo and listing guidelines](https://support.curseforge.com/support/solutions/articles/9000199552-overview-of-the-project-submission-page)
-- [File uploads, release channels and app visibility](https://support.curseforge.com/support/solutions/articles/9000197242)
+The workflow attaches the tested ZIP to the release and submits it to CurseForge when configured. Missing credentials stop the upload. Check the author dashboard for moderation status before retrying any interrupted submission. Retry only the failed job to avoid duplicating an upload.

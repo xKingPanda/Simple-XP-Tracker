@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="680" height="222" viewBox="0 0 680 222" role="img" aria-labelledby="title desc">
-  <title id="title">XP Insight widget concepts</title>
+  <title id="title">Simple XP Tracker widget concepts</title>
   <desc id="desc">Three text layouts for the same leveling estimate. The recommended single line highlights kills in gold, followed by remaining XP and estimated time.</desc>
   <defs>
     <linearGradient id="sky" x2="0" y2="1">

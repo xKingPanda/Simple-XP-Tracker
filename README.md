@@ -1,31 +1,31 @@
-# XP Insight
+# Simple XP Tracker
 
-**How many more kills until the next level?** XP Insight is a movable text widget for World of Warcraft: Forever. It shows remaining XP, an estimate based on the last verified kill and a recent leveling pace.
+**How many more kills until the next level?** Simple XP Tracker is a movable text widget for World of Warcraft: Forever. It shows remaining XP, an estimate based on the last verified kill and a recent leveling pace.
 
 > **37 (36) kills** | 4,255 XP | 21m
 
-One line of small text, with no panel or background. Alpha.6 is available for testing. [Live verification](https://github.com/xKingPanda/xp-insight/issues/2) is in progress.
+One line of small text, with no panel or background. Alpha.7 is available for testing. [Live verification](https://github.com/xKingPanda/simple-xp-tracker/issues/2) is in progress.
 
-## Try the alpha
+## Installation
 
-[Download the alpha.6 source ZIP](https://github.com/xKingPanda/xp-insight/archive/52133bfcb12e57a49605d629ed9844c15175c307.zip) and extract it.
+[Download the development source ZIP](https://github.com/xKingPanda/simple-xp-tracker/archive/refs/heads/main.zip) and extract it. Remove the previous `XPInsight` folder before enabling Simple XP Tracker. To keep settings with WoW closed, copy each character’s `SavedVariables/XPInsight.lua` to `SimpleXPTracker.lua` in the same directory and rename `XPInsightDB` to `SimpleXPTrackerDB` in the copy.
 
-1. Copy the inner `XPInsight` folder into `_forever_/Interface/AddOns/`. Check that `XPInsight/XPInsight.toc` sits directly inside it.
-2. Enable XP Insight and log in on a leveling character. Look below the center of the screen.
-3. Hold Shift and drag the text to move it. Use `/xpi reset` to restore the default position. Placement is saved per character.
+1. Copy the inner `SimpleXPTracker` folder into `_forever_/Interface/AddOns/`. Check that `SimpleXPTracker/SimpleXPTracker.toc` sits directly inside it.
+2. Enable Simple XP Tracker and log in on a leveling character. Look below the center of the screen.
+3. Hold Shift and drag the text to move it. Use `/sxp reset` to restore the default position. Placement is saved per character.
 
 ## Display settings
 
-**Options > AddOns > XP Insight** includes time format, boosted kill visibility and position reset. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
+**Options > AddOns > Simple XP Tracker** includes time format, boosted kill visibility and position reset. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
 
 ## Time format
 
 | Command | Display |
 | --- | --- |
-| `/xpi time hm` (default) | 1h 15m |
-| `/xpi time clock` | 1:15 |
-| `/xpi time minutes` | 75m |
-| `/xpi time off` | Hidden |
+| `/sxp time hm` (default) | 1h 15m |
+| `/sxp time clock` | 1:15 |
+| `/sxp time minutes` | 75m |
+| `/sxp time off` | Hidden |
 
 The format is saved per character. Hours are omitted below one hour in the default format.
 
@@ -43,4 +43,4 @@ Run `lua tests/widget.lua` from the repository root. The tests simulate WoW even
 
 See the [publishing guide](docs/Publishing.md) for packaging and updates.
 
-[Milestones](https://github.com/xKingPanda/xp-insight/milestones) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Milestones](https://github.com/xKingPanda/simple-xp-tracker/milestones) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)

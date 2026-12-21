@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-[Alpha testing](https://github.com/xKingPanda/xp-insight/pull/1) is in progress. No stable builds have shipped.
+[Alpha testing](https://github.com/xKingPanda/simple-xp-tracker/pull/1) is in progress. No stable builds have shipped.
+
+### 0.1.0-alpha.7
+
+- Renamed XP Insight to Simple XP Tracker. The command is now `/sxp`.
+- Renamed the runtime folder and saved variable. See the installation section for migration.
+- Added tested release archives and automatic CurseForge submission for configured releases.
 
 ### 0.1.0-alpha.6
 
@@ -19,7 +25,7 @@
 
 - Keep the last valid kill estimate through quests, zoning, reloads and changes in group composition.
 - Show a blue estimate for active food, sleeping bag and rested bonuses.
-- Add per-character display controls under Options > AddOns > XP Insight.
+- Add per-character display controls under Options > AddOns > Simple XP Tracker.
 
 ### 0.1.0-alpha.3
 
@@ -34,4 +40,4 @@
 ### 0.1.0-alpha.1
 
 - Added remaining XP, English kill estimates and a five-minute leveling pace.
-- Added Shift-drag placement per character and `/xpi reset`.
+- Added Shift-drag placement per character and `/sxp reset`.
