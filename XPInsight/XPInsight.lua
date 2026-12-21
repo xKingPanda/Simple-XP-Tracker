@@ -16,6 +16,28 @@ local function readable(v)
     return not issecretvalue or not issecretvalue(v)
 end
 
+local fed, bag
+local function stacks(name)
+    if not C_UnitAuras or not C_UnitAuras.GetAuraDataBySpellName then return 0 end
+    local aura = C_UnitAuras.GetAuraDataBySpellName("player", name, "HELPFUL")
+    if not readable(aura) then return nil end
+    if not aura then return 0 end
+    if not readable(aura.applications) then return nil end
+    return math.max(1, aura.applications or 0)
+end
+
+local function formatTime(seconds)
+    local mode = XPInsightDB.time
+    if mode == "off" then return end
+    local minutes = math.ceil(seconds / 60)
+    local hours = math.floor(minutes / 60)
+    if mode == "clock" then return string.format("%d:%02d", hours, minutes % 60) end
+    if mode == "minutes" then return minutes .. "m" end
+    if seconds < 60 then return "<1m" end
+    if hours == 0 then return minutes .. "m" end
+    return string.format("%dh %02dm", hours, minutes % 60)
+end
+
 local function position()
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", XPInsightDB.x or 0, XPInsightDB.y or -150)
@@ -40,8 +62,7 @@ local function estimateTime(now, remaining)
     local total = 0
     for i = 2, #gains do total = total + gains[i].xp end
     local seconds = math.ceil(remaining * elapsed / total)
-    if seconds < 60 then return seconds .. "s" end
-    return math.ceil(seconds / 60) .. "m"
+    return formatTime(seconds)
 end
 
 local function render()
@@ -86,6 +107,13 @@ local function settle()
 end
 
 local function record(event, message)
+    local auraChanged = false
+    if event == "UNIT_AURA" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+        local food, sleep = stacks("Well Fed"), stacks("Well-Rested")
+        auraChanged = food ~= fed or sleep ~= bag
+        fed, bag = food, sleep
+        if event == "UNIT_AURA" and not auraChanged then return end
+    end
     local xp, lvl, bonus = UnitXP("player"), UnitLevel("player"), GetXPExhaustion()
     if not readable(xp) or not readable(lvl) or not readable(bonus) then
         last, pending, perKill = nil, nil, nil
@@ -94,7 +122,7 @@ local function record(event, message)
     end
     local reset = not last or level ~= lvl or xp < last or event == "PLAYER_ENTERING_WORLD"
     local delta = reset and 0 or xp - last
-    local changed = rested ~= (bonus ~= nil and bonus > 0)
+    local changed = auraChanged or rested ~= (bonus ~= nil and bonus > 0)
     if reset then gains, pending = {}, nil end
     if reset or changed or event == "GROUP_ROSTER_UPDATE" then
         perKill = nil
@@ -137,13 +165,19 @@ frame:SetScript("OnEvent", function(self, event, arg)
             "CHAT_MSG_COMBAT_XP_GAIN", "GROUP_ROSTER_UPDATE", "UPDATE_EXHAUSTION"}) do
             self:RegisterEvent(name)
         end
+        self:RegisterUnitEvent("UNIT_AURA", "player")
         SLASH_XPINSIGHT1 = "/xpi"
         SlashCmdList.XPINSIGHT = function(cmd)
-            if cmd == "reset" then
-                XPInsightDB = {}
+            local mode = cmd:lower():match("^time%s+(%a+)%s*$")
+            if mode == "hm" or mode == "clock" or mode == "minutes" or mode == "off" then
+                XPInsightDB.time = mode
+                render()
+                print("XP Insight: time format " .. mode)
+            elseif cmd == "reset" then
+                XPInsightDB.x, XPInsightDB.y = nil, nil
                 position()
             else
-                print("XP Insight: Shift-drag to move. /xpi reset restores the position.")
+                print("XP Insight: Shift-drag to move. /xpi reset for position. /xpi time hm, clock, minutes or off.")
             end
         end
     else
