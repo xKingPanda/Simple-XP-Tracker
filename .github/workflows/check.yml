@@ -4,32 +4,88 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  release:
+    types: [published]
 permissions:
   contents: read
 jobs:
-  widget:
+  build:
     runs-on: ubuntu-latest
+    outputs:
+      archive: ${{ steps.package.outputs.archive }}
+      channel: ${{ steps.package.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
-      - name: Check addon layout
-        id: layout
-        run: |
-          if [ -d XPInsight ] || [ -d tests ]; then
-            test -f XPInsight/XPInsight.toc
-            test -f tests/widget.lua
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Test Lua and package runtime
-        if: steps.layout.outputs.present == 'true'
+        with:
+          persist-credentials: false
+      - name: Run Lua tests
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y lua5.1
-          find XPInsight -name '*.lua' -exec luac5.1 -p {} +
+          find SimpleXPTracker -name '*.lua' -exec luac5.1 -p {} +
           lua5.1 tests/widget.lua
-          zip -r XPInsight.zip XPInsight
-          unzip -t XPInsight.zip
+      - name: Validate version and package runtime
+        id: package
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^## Version: //p' SimpleXPTracker/SimpleXPTracker.toc)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta)\.[0-9]+)?$ ]]
+          channel=${BASH_REMATCH[2]:-release}
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            [[ "$TAG" == "v$version" ]]
+            if [[ "$channel" == release ]]; then [[ "$PRE" == false ]]; else [[ "$PRE" == true ]]; fi
+          fi
+          archive="SimpleXPTracker-$version.zip"
+          zip -r "$archive" SimpleXPTracker
+          unzip -t "$archive"
+          unzip -q "$archive" -d staging
+          (cd staging && lua5.1 ../tests/widget.lua)
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: steps.layout.outputs.present == 'true'
         with:
-          name: Forever-build
-          path: XPInsight.zip
+          name: SimpleXPTracker
+          path: ${{ steps.package.outputs.archive }}
+          if-no-files-found: error
+  attach:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SimpleXPTracker
+      - name: Attach tested ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ needs.build.outputs.archive }}
+        run: gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" --repo "$GITHUB_REPOSITORY"
+  curseforge:
+    if: github.event_name == 'release'
+    needs: [build, attach]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SimpleXPTracker
+      - name: Upload Forever build
+        env:
+          PROJECT: ${{ vars.CF_PROJECT_ID }}
+          TOKEN: ${{ secrets.CF_API_TOKEN }}
+          ARCHIVE: ${{ needs.build.outputs.archive }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          NOTES: ${{ github.event.release.body }}
+          GAME: "1.60.1"
+        run: |
+          set -euo pipefail
+          [[ "$PROJECT" =~ ^[1-9][0-9]*$ && -n "$TOKEN" ]] || { echo "::error::Configure CF_PROJECT_ID and CF_API_TOKEN"; exit 1; }
+          api=https://wow.curseforge.com/api
+          auth="X-Api-Token: $TOKEN"
+          id=$(curl -fsS -H "$auth" "$api/game/versions" | jq -er --arg game "$GAME" '[.[] | select(.name == $game)] | if length == 1 then .[0].id else error("Expected one Forever version") end')
+          jq -n --argjson id "$id" --arg notes "${NOTES:-$GITHUB_REF_NAME}" --arg channel "$CHANNEL" '{gameVersions:[$id],changelog:$notes,changelogType:"markdown",releaseType:$channel}' > metadata.json
+          curl -fsS -H "$auth" -F 'metadata=<metadata.json;type=application/json' -F "file=@$ARCHIVE" "$api/projects/$PROJECT/upload-file" | jq -e '.id'

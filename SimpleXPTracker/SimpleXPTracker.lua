@@ -36,7 +36,7 @@ end
 local function killText(left)
     local normal = math.ceil(left / perKill)
     local count = "|cffffd166" .. normal
-    if not XPInsightDB.hideBonus and (percent() > 100 or rested > 0) then
+    if not SimpleXPTrackerDB.hideBonus and (percent() > 100 or rested > 0) then
         -- The rested pool covers total doubled XP, including the ordinary half.
         local extra = math.floor(math.min(rested, left) / 2)
         local rate = math.max(1, math.floor(perKill * percent() / 100 + 0.5))
@@ -47,7 +47,7 @@ local function killText(left)
 end
 
 local function formatTime(seconds)
-    local mode = XPInsightDB.time
+    local mode = SimpleXPTrackerDB.time
     if mode == "off" then return end
     local minutes = math.ceil(seconds / 60)
     local hours = math.floor(minutes / 60)
@@ -60,11 +60,11 @@ end
 
 local function position()
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", UIParent, "CENTER", XPInsightDB.x or 0, XPInsightDB.y or -150)
+    frame:SetPoint("CENTER", UIParent, "CENTER", SimpleXPTrackerDB.x or 0, SimpleXPTrackerDB.y or -150)
 end
 
 local function resetPosition()
-    XPInsightDB.x, XPInsightDB.y = nil, nil
+    SimpleXPTrackerDB.x, SimpleXPTrackerDB.y = nil, nil
     position()
 end
 
@@ -75,7 +75,7 @@ frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     local x, y = self:GetCenter()
     local cx, cy = UIParent:GetCenter()
-    XPInsightDB.x, XPInsightDB.y = x - cx, y - cy
+    SimpleXPTrackerDB.x, SimpleXPTrackerDB.y = x - cx, y - cy
     position()
 end)
 
@@ -95,7 +95,7 @@ local function recordPace(now, xp)
     if span < MIN_SPAN or earned <= 0 then return end
     local cap = UnitXPMax("player")
     if readable(cap) and cap and cap > xp then
-        XPInsightDB.etaSeconds = math.ceil((cap - xp) * span / earned)
+        SimpleXPTrackerDB.etaSeconds = math.ceil((cap - xp) * span / earned)
     end
 end
 
@@ -112,7 +112,7 @@ local function render()
         parts[1] = killText(left)
     end
     parts[#parts + 1] = "|cffffffff" .. BreakUpLargeNumbers(left) .. " XP|r"
-    local seconds = XPInsightDB.etaSeconds
+    local seconds = SimpleXPTrackerDB.etaSeconds
     local eta = seconds and formatTime(seconds)
     if eta then
         parts[#parts + 1] = "|cffc2deea" .. eta .. "|r"
@@ -134,7 +134,7 @@ local function settle()
     if batch.count == 1 and batch.delta > 0 and batch.amount == batch.delta and not batch.invalid then
         local ordinary = batch.amount - math.min(math.floor(batch.pool / 2), math.floor(batch.amount / 2))
         perKill = math.max(1, math.floor(ordinary * 100 / batch.percent + 0.5))
-        XPInsightDB.baseXP = perKill
+        SimpleXPTrackerDB.baseXP = perKill
     end
     render()
 end
@@ -204,10 +204,10 @@ local function record(event, message)
         if level ~= lvl or (last and xp < last) then
             samples, first, tail = {}, 1, 0
         end
-        if XPInsightDB.etaLevel ~= lvl or (last and xp < last) then
-            XPInsightDB.etaSeconds = nil
+        if SimpleXPTrackerDB.etaLevel ~= lvl or (last and xp < last) then
+            SimpleXPTrackerDB.etaSeconds = nil
         end
-        XPInsightDB.etaLevel = lvl
+        SimpleXPTrackerDB.etaLevel = lvl
     end
     if pending and auraChanged then pending.invalid = true end
     last, level = xp, lvl
@@ -222,8 +222,8 @@ local function record(event, message)
 end
 
 local function loadPreferences()
-    if type(XPInsightDB) ~= "table" then XPInsightDB = {} end
-    local db = XPInsightDB
+    if type(SimpleXPTrackerDB) ~= "table" then SimpleXPTrackerDB = {} end
+    local db = SimpleXPTrackerDB
     for _, key in ipairs({"baseXP", "etaSeconds", "x", "y"}) do
         local value = db[key]
         if type(value) ~= "number" or math.abs(value) == math.huge or value ~= value then
@@ -242,7 +242,7 @@ local function registerOptions()
     local panel = CreateFrame("Frame")
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
-    title:SetText("XP Insight")
+    title:SetText("Simple XP Tracker")
     local function button(y, action)
         local control = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         control:SetSize(275, 26)
@@ -253,22 +253,22 @@ local function registerOptions()
     local nextMode = {hm = "clock", clock = "minutes", minutes = "off", off = "hm"}
     local time, boost
     local function refresh()
-        time:SetText("Time to level: " .. (formats[XPInsightDB.time] or formats.hm))
-        boost:SetText("Boosted kills: " .. (XPInsightDB.hideBonus and "Hidden" or "Shown"))
+        time:SetText("Time to level: " .. (formats[SimpleXPTrackerDB.time] or formats.hm))
+        boost:SetText("Boosted kills: " .. (SimpleXPTrackerDB.hideBonus and "Hidden" or "Shown"))
     end
     time = button(-58, function()
-        XPInsightDB.time = nextMode[XPInsightDB.time or "hm"] or "hm"
+        SimpleXPTrackerDB.time = nextMode[SimpleXPTrackerDB.time or "hm"] or "hm"
         refresh()
         render()
     end)
     boost = button(-92, function()
-        XPInsightDB.hideBonus = not XPInsightDB.hideBonus
+        SimpleXPTrackerDB.hideBonus = not SimpleXPTrackerDB.hideBonus
         refresh()
         render()
     end)
     button(-138, resetPosition):SetText("Reset widget position")
     panel:SetScript("OnShow", refresh)
-    local category = Settings.RegisterCanvasLayoutCategory(panel, "XP Insight")
+    local category = Settings.RegisterCanvasLayoutCategory(panel, "Simple XP Tracker")
     Settings.RegisterAddOnCategory(category)
 end
 
@@ -285,17 +285,17 @@ frame:SetScript("OnEvent", function(self, event, arg)
             self:RegisterEvent(name)
         end
         self:RegisterUnitEvent("UNIT_AURA", "player")
-        SLASH_XPINSIGHT1 = "/xpi"
-        SlashCmdList.XPINSIGHT = function(cmd)
+        SLASH_SIMPLEXPTRACKER1 = "/sxp"
+        SlashCmdList.SIMPLEXPTRACKER = function(cmd)
             local mode = cmd:lower():match("^time%s+(%a+)%s*$")
             if formats[mode] then
-                XPInsightDB.time = mode
+                SimpleXPTrackerDB.time = mode
                 render()
-                print("XP Insight: time format " .. mode)
+                print("Simple XP Tracker: time format " .. mode)
             elseif cmd == "reset" then
                 resetPosition()
             else
-                print("XP Insight: Shift-drag to move. /xpi reset for position. /xpi time hm, clock, minutes or off.")
+                print("Simple XP Tracker: Shift-drag to move. /sxp reset for position. /sxp time hm, clock, minutes or off.")
             end
         end
     else

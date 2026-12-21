@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: Simple XP Tracker
+## Notes: Shows remaining XP, estimated kills and time to level.
+## Version: 0.1.0-alpha.7
+## SavedVariablesPerCharacter: SimpleXPTrackerDB
+
+SimpleXPTracker.lua

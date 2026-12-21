@@ -19,7 +19,7 @@ end
 UIParent = {}
 Settings = {
     RegisterCanvasLayoutCategory = function(p, name)
-        assert(name == "XP Insight")
+        assert(name == "Simple XP Tracker")
         panel = p
         return p
     end,
@@ -47,7 +47,7 @@ local function timer()
         if fn then fn() end
     end
 end
-assert(loadfile("XPInsight/XPInsight.lua"))("XPInsight")
+assert(loadfile("SimpleXPTracker/SimpleXPTracker.lua"))("SimpleXPTracker")
 local function fire(event, arg) scripts.OnEvent(frame, event, arg) end
 local function check(s) assert(text:find(s, 1, true), text) end
 local function noKills() assert(not text:find(" kill"), text) end
@@ -56,7 +56,7 @@ local function kill()
     xp = xp + 115
     fire("PLAYER_XP_UPDATE")
 end
-fire("ADDON_LOADED", "XPInsight")
+fire("ADDON_LOADED", "SimpleXPTracker")
 fire("PLAYER_ENTERING_WORLD")
 check("4455 XP")
 noKills()
@@ -74,7 +74,8 @@ fire("PLAYER_XP_UPDATE")
 timer()
 check("37 kills")
 check("26m")
-local cmd = SlashCmdList.XPINSIGHT
+assert(SLASH_SIMPLEXPTRACKER1 == "/sxp")
+local cmd = SlashCmdList.SIMPLEXPTRACKER
 cmd("time clock")
 check("0:26")
 cmd("time off")
@@ -88,7 +89,7 @@ check("1h 15m")
 cmd("time minutes")
 check("75m")
 cmd("reset")
-assert(XPInsightDB.time == "minutes")
+assert(SimpleXPTrackerDB.time == "minutes")
 cmd("time hm")
 now = 391
 fire("UPDATE_EXHAUSTION")
@@ -104,8 +105,8 @@ cmd("time clock")
 check("1:15")
 cmd("time hm")
 controls, panel = {}, nil
-assert(loadfile("XPInsight/XPInsight.lua"))("XPInsight")
-fire("ADDON_LOADED", "XPInsight")
+assert(loadfile("SimpleXPTracker/SimpleXPTracker.lua"))("SimpleXPTracker")
+fire("ADDON_LOADED", "SimpleXPTracker")
 fire("PLAYER_ENTERING_WORLD")
 check("1h 15m")
 for i = 1, 3 do
@@ -123,7 +124,7 @@ kill()
 kill()
 timer()
 check("35 kills")
-assert(XPInsightDB.baseXP == 115)
+assert(SimpleXPTrackerDB.baseXP == 115)
 
 -- Establish 100 XP per kill with exactly 100 kills left.
 function UnitXPMax() return 11000 end
@@ -157,7 +158,7 @@ for _, row in ipairs({
 end
 panel.OnShow()
 controls[1].OnClick()
-assert(XPInsightDB.time == "clock")
+assert(SimpleXPTrackerDB.time == "clock")
 controls[2].OnClick()
 check("100 kills")
 controls[2].OnClick()
@@ -167,13 +168,13 @@ bonuses(false, 0, 0)
 check("60 kills")
 bonuses(true, 0, 0)
 award(105, true)
-assert(XPInsightDB.baseXP == 100)
+assert(SimpleXPTrackerDB.baseXP == 100)
 bonuses(true, 3, 2000)
 award(216, true)
-assert(XPInsightDB.baseXP == 100)
+assert(SimpleXPTrackerDB.baseXP == 100)
 bonuses(false, 0, 60)
 award(130, true)
-assert(XPInsightDB.baseXP == 100)
+assert(SimpleXPTrackerDB.baseXP == 100)
 bonuses(false, 0, 0)
 level, xp = 12, 1
 fire("PLAYER_XP_UPDATE")
@@ -215,15 +216,15 @@ for i = 1, 3600 do
     award(1, false)
 end
 check("2:04")
-assert(XPInsightDB.etaSeconds == 7400)
+assert(SimpleXPTrackerDB.etaSeconds == 7400)
 now = now + 3600
 award(1, false)
 check("2:04")
-XPInsightDB = {baseXP = 0, time = "unknown", etaSeconds = -1, x = "bad"}
+SimpleXPTrackerDB = {baseXP = 0, time = "unknown", etaSeconds = -1, x = "bad"}
 controls, panel = {}, nil
-assert(loadfile("XPInsight/XPInsight.lua"))("XPInsight")
-fire("ADDON_LOADED", "XPInsight")
+assert(loadfile("SimpleXPTracker/SimpleXPTracker.lua"))("SimpleXPTracker")
+fire("ADDON_LOADED", "SimpleXPTracker")
 fire("PLAYER_ENTERING_WORLD")
-assert(XPInsightDB.time == "hm" and not XPInsightDB.x and not XPInsightDB.etaSeconds)
+assert(SimpleXPTrackerDB.time == "hm" and not SimpleXPTrackerDB.x and not SimpleXPTrackerDB.etaSeconds)
 noKills()
 print("Widget checks passed")
