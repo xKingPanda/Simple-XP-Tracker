@@ -11,7 +11,7 @@
 
 Open [Create a project](https://authors.curseforge.com/#/projects/create/choose-game) and select **World of Warcraft** and **Addons**. Check name availability, choose a relevant category and select the project's license. Provide an original square PNG logo at least 400 pixels wide, an English summary and a description covering controls, supported clients and estimate limitations. Include a gameplay screenshot and links to the GitHub repository and issue tracker.
 
-The first file submission starts moderation. For public testing, choose **Beta**. New projects need an approved Beta or Release for app sync. Beta users opt in. **Release** is the default channel for stable updates.
+The first file submission starts moderation. For public testing, choose **Beta**. Share the approved beta file page directly with testers. The project guide says a Beta can enable app sync, while the file guide requires a Release. Plan on an approved **Release** for default app distribution.
 
 ## Upload each version
 
