@@ -9,7 +9,8 @@ local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 label:SetPoint("CENTER")
 label:SetShadowOffset(1, -1)
 
-local last, level, rested, perKill, pending
+local last, level, perKill, pending
+local rested = 0
 local gains = {}
 local expiry, displayed
 local function readable(v)
@@ -24,6 +25,23 @@ local function stacks(name)
     if not aura then return 0 end
     if not readable(aura.applications) then return nil end
     return math.max(1, aura.applications or 0)
+end
+
+local function percent()
+    return 100 + ((fed or 0) > 0 and 5 or 0) + math.min(3, bag or 0)
+end
+
+local function killText(left)
+    local normal = math.ceil(left / perKill)
+    local count = "|cffffd166" .. normal
+    if not XPInsightDB.hideBonus and (percent() > 100 or rested > 0) then
+        -- The rested pool covers total doubled XP, including the ordinary half.
+        local extra = math.floor(math.min(rested, left) / 2)
+        local rate = math.max(1, math.floor(perKill * percent() / 100 + 0.5))
+        local boosted = math.ceil((left - extra) / rate)
+        count = count .. " |cff66aaff(" .. boosted .. ")|r|cffffd166"
+    end
+    return count .. (normal == 1 and " kill" or " kills") .. "|r"
 end
 
 local function formatTime(seconds)
@@ -75,8 +93,7 @@ local function render()
     local left = cap - last
     local parts = {}
     if perKill then
-        local n = math.ceil(left / perKill)
-        parts[1] = "|cffffd166" .. n .. (n == 1 and " kill" or " kills") .. "|r"
+        parts[1] = killText(left)
     end
     parts[#parts + 1] = "|cffffffff" .. BreakUpLargeNumbers(left) .. " XP|r"
     local eta = estimateTime(GetTime(), left)
@@ -99,9 +116,9 @@ local function settle()
     pending = nil
     if not batch then return end
     if batch.count == 1 and batch.delta > 0 and batch.amount == batch.delta and not batch.invalid then
-        perKill = batch.amount
-    elseif batch.count > 1 or batch.kill or batch.invalid then
-        perKill = nil
+        local ordinary = batch.amount - math.min(math.floor(batch.pool / 2), math.floor(batch.amount / 2))
+        perKill = math.max(1, math.floor(ordinary * 100 / batch.percent + 0.5))
+        XPInsightDB.baseXP = perKill
     end
     render()
 end
@@ -111,47 +128,88 @@ local function record(event, message)
     if event == "UNIT_AURA" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         local food, sleep = stacks("Well Fed"), stacks("Well-Rested")
         auraChanged = food ~= fed or sleep ~= bag
+        if food == nil or sleep == nil then
+            if pending then pending.invalid = true end
+            food, sleep = fed, bag
+            auraChanged = false
+        end
         fed, bag = food, sleep
         if event == "UNIT_AURA" and not auraChanged then return end
     end
     local xp, lvl, bonus = UnitXP("player"), UnitLevel("player"), GetXPExhaustion()
     if not readable(xp) or not readable(lvl) or not readable(bonus) then
-        last, pending, perKill = nil, nil, nil
-        frame:Hide()
+        if pending then pending.invalid = true end
         return
     end
     local reset = not last or level ~= lvl or xp < last or event == "PLAYER_ENTERING_WORLD"
     local delta = reset and 0 or xp - last
-    local changed = auraChanged or rested ~= (bonus ~= nil and bonus > 0)
+    local previousPool = rested
+    rested = math.max(0, bonus or 0)
+    local changed = auraChanged or previousPool ~= rested
     if reset then gains, pending = {}, nil end
-    if reset or changed or event == "GROUP_ROSTER_UPDATE" then
-        perKill = nil
-        if pending then pending.invalid = true end
-    end
-    last, level, rested = xp, lvl, bonus ~= nil and bonus > 0
+    if pending and auraChanged then pending.invalid = true end
+    last, level = xp, lvl
     if delta > 0 then gains[#gains + 1] = {time = GetTime(), xp = delta} end
     local chat = event == "CHAT_MSG_COMBAT_XP_GAIN"
     if chat or delta > 0 then
         if not pending then
-            pending = {count = 0, delta = 0}
+            pending = {count = 0, delta = 0, pool = previousPool, percent = percent()}
             local batch = pending
             C_Timer.After(0.5, function() if pending == batch then settle() end end)
         end
         pending.delta = pending.delta + delta
-        if changed or reset then pending.invalid = true end
+        if auraChanged or reset then pending.invalid = true end
         if chat then
             pending.count = pending.count + 1
             if readable(message) and type(message) == "string" then
-                pending.kill = message:find(" dies, ", 1, true) ~= nil
                 pending.amount = tonumber(message:match("^.+ dies, you gain (%d+) experience"))
             else
                 pending.invalid = true
             end
         end
     end
-    if not pending and (reset or changed or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_REGEN_ENABLED") then
+    if not pending and (reset or changed or event == "PLAYER_REGEN_ENABLED") then
         render()
     end
+end
+
+local function registerOptions()
+    if not Settings or not Settings.RegisterCanvasLayoutCategory then return end
+    local panel = CreateFrame("Frame")
+    local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("XP Insight")
+    local function button(y, action)
+        local control = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        control:SetSize(275, 26)
+        control:SetPoint("TOPLEFT", 16, y)
+        control:SetScript("OnClick", action)
+        return control
+    end
+    local formats = {hm = "Hours and minutes", clock = "Clock", minutes = "Minutes", off = "Hidden"}
+    local nextMode = {hm = "clock", clock = "minutes", minutes = "off", off = "hm"}
+    local time, boost
+    local function refresh()
+        time:SetText("Time to level: " .. (formats[XPInsightDB.time] or formats.hm))
+        boost:SetText("Boosted kills: " .. (XPInsightDB.hideBonus and "Hidden" or "Shown"))
+    end
+    time = button(-58, function()
+        XPInsightDB.time = nextMode[XPInsightDB.time or "hm"] or "hm"
+        refresh()
+        render()
+    end)
+    boost = button(-92, function()
+        XPInsightDB.hideBonus = not XPInsightDB.hideBonus
+        refresh()
+        render()
+    end)
+    button(-138, function()
+        XPInsightDB.x, XPInsightDB.y = nil, nil
+        position()
+    end):SetText("Reset widget position")
+    panel:SetScript("OnShow", refresh)
+    local category = Settings.RegisterCanvasLayoutCategory(panel, "XP Insight")
+    Settings.RegisterAddOnCategory(category)
 end
 
 frame:RegisterEvent("ADDON_LOADED")
@@ -160,9 +218,11 @@ frame:SetScript("OnEvent", function(self, event, arg)
         if arg ~= addon then return end
         self:UnregisterEvent(event)
         XPInsightDB = XPInsightDB or {}
+        perKill = XPInsightDB.baseXP
         position()
+        registerOptions()
         for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_REGEN_ENABLED",
-            "CHAT_MSG_COMBAT_XP_GAIN", "GROUP_ROSTER_UPDATE", "UPDATE_EXHAUSTION"}) do
+            "CHAT_MSG_COMBAT_XP_GAIN", "UPDATE_EXHAUSTION"}) do
             self:RegisterEvent(name)
         end
         self:RegisterUnitEvent("UNIT_AURA", "player")
