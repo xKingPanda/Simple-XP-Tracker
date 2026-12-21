@@ -66,14 +66,17 @@ jobs:
           ARCHIVE: ${{ needs.build.outputs.archive }}
         run: gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" --repo "$GITHUB_REPOSITORY"
   curseforge:
-    if: github.event_name == 'release'
+    if: >-
+      always() && needs.build.result == 'success' &&
+      ((github.event_name == 'release' && needs.attach.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     needs: [build, attach]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: SimpleXPTracker
-      - name: Upload Forever build
+      - name: Resolve Forever version and upload only on release
         env:
           PROJECT: ${{ vars.CF_PROJECT_ID }}
           TOKEN: ${{ secrets.CF_API_TOKEN }}
@@ -87,5 +90,11 @@ jobs:
           api=https://wow.curseforge.com/api
           auth="X-Api-Token: $TOKEN"
           id=$(curl -fsS -H "$auth" "$api/game/versions" | jq -er --arg game "$GAME" '[.[] | select(.name == $game)] | if length == 1 then .[0].id else error("Expected one Forever version") end')
+          [[ "$id" =~ ^[1-9][0-9]*$ ]]
+          echo "Resolved WoW Forever $GAME to version $id for project $PROJECT"
+          if [[ "$GITHUB_EVENT_NAME" != release ]]; then
+            echo "Read-only check complete. No files submitted."
+            exit 0
+          fi
           jq -n --argjson id "$id" --arg notes "${NOTES:-$GITHUB_REF_NAME}" --arg channel "$CHANNEL" '{gameVersions:[$id],changelog:$notes,changelogType:"markdown",releaseType:$channel}' > metadata.json
           curl -fsS -H "$auth" -F 'metadata=<metadata.json;type=application/json' -F "file=@$ARCHIVE" "$api/projects/$PROJECT/upload-file" | jq -e '.id'
