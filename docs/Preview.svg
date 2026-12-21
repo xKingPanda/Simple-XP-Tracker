@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="222" viewBox="0 0 680 222" role="img" aria-labelledby="title desc">
+  <title id="title">XP Insight widget concepts</title>
+  <desc id="desc">Three text layouts for the same leveling estimate. The recommended single line highlights kills in gold, followed by remaining XP and estimated time.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#344d5e"/>
+      <stop offset="1" stop-color="#172a32"/>
+    </linearGradient>
+  </defs>
+  <rect width="680" height="222" rx="12" fill="url(#sky)"/>
+  <path fill="#203641" d="M0 133L93 84 164 118 292 40 356 82 394 68 535 123 620 53 680 89V222H0Z"/>
+  <path fill="#152931" d="M0 121L94 161 155 136 243 176 327 133 418 146 510 92 680 169V222H0Z"/>
+  <path d="M24 72H656M24 141H656" stroke="#fff" stroke-opacity=".15"/>
+  <g font-family="Segoe UI, sans-serif" font-size="14" fill="#d6e5ec">
+    <text x="30" y="42" font-weight="700">Single line</text>
+    <text x="30" y="112">Kills only</text>
+    <text x="30" y="187">Stacked</text>
+  </g>
+  <g font-family="Trebuchet MS, sans-serif" font-weight="bold" font-size="21" fill="#ffda78" stroke="#0a1118" stroke-width="3" paint-order="stroke" stroke-linejoin="round">
+    <text x="197" y="44">37 kills<tspan fill="#a6bcc8">  |  </tspan><tspan fill="#fff">4,255 XP</tspan><tspan fill="#a6bcc8">  |  </tspan><tspan fill="#c2deea">20m 30s</tspan></text>
+    <text x="197" y="114">37 kills</text>
+    <text x="197" y="178">37 kills</text>
+    <text x="197" y="201" fill="#fff" font-size="16">4,255 XP  ·  20m 30s</text>
+  </g>
+</svg>
