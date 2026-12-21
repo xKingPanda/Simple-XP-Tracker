@@ -4,6 +4,12 @@
 
 [Alpha testing](https://github.com/xKingPanda/xp-insight/pull/1) is in progress. No stable builds have shipped.
 
+### 0.1.0-alpha.6
+
+- Retain time to level across idle periods, combat, zoning and UI reloads.
+- Refresh the estimate on qualifying XP gains and clear it on level-up.
+- Remove the sample expiration timer and validate saved preferences on load.
+
 ### 0.1.0-alpha.5
 
 - Keep the last confirmed food and sleeping bag bonuses during combat. Refresh them after combat ends.
