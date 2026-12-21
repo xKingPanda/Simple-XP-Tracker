@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: XP Insight
+## Notes: Shows remaining XP, estimated kills and time to level.
+## Version: 0.1.0-alpha.6
+## SavedVariablesPerCharacter: XPInsightDB
+
+XPInsight.lua
