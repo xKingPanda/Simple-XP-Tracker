@@ -86,7 +86,8 @@ end
 local function render()
     if expiry then expiry:Cancel(); expiry = nil end
     local cap = UnitXPMax("player")
-    if not readable(cap) or not last or cap <= last or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()) then
+    if not readable(cap) or not cap then return end
+    if not last or cap <= last or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()) then
         frame:Hide()
         return
     end
@@ -123,9 +124,21 @@ local function settle()
     render()
 end
 
+local combat = false
 local function record(event, message)
+    if event == "PLAYER_REGEN_DISABLED" then
+        combat = true
+        return
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        combat = false
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        combat = InCombatLockdown() or false
+    end
+    -- A restricted lookup can look identical to an expired aura.
+    local locked = combat or InCombatLockdown()
+    if locked and event == "UNIT_AURA" then return end
     local auraChanged = false
-    if event == "UNIT_AURA" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+    if not locked and (event == "UNIT_AURA" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED") then
         local food, sleep = stacks("Well Fed"), stacks("Well-Rested")
         auraChanged = food ~= fed or sleep ~= bag
         if food == nil or sleep == nil then
@@ -137,14 +150,16 @@ local function record(event, message)
         if event == "UNIT_AURA" and not auraChanged then return end
     end
     local xp, lvl, bonus = UnitXP("player"), UnitLevel("player"), GetXPExhaustion()
-    if not readable(xp) or not readable(lvl) or not readable(bonus) then
+    if not readable(xp) or not readable(lvl) then
         if pending then pending.invalid = true end
         return
     end
     local reset = not last or level ~= lvl or xp < last or event == "PLAYER_ENTERING_WORLD"
     local delta = reset and 0 or xp - last
     local previousPool = rested
-    rested = math.max(0, bonus or 0)
+    if readable(bonus) and (not locked or bonus ~= nil) then
+        rested = math.max(0, bonus or 0)
+    end
     local changed = auraChanged or previousPool ~= rested
     if reset then gains, pending = {}, nil end
     if pending and auraChanged then pending.invalid = true end
@@ -221,7 +236,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         perKill = XPInsightDB.baseXP
         position()
         registerOptions()
-        for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_REGEN_ENABLED",
+        for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
             "CHAT_MSG_COMBAT_XP_GAIN", "UPDATE_EXHAUSTION"}) do
             self:RegisterEvent(name)
         end
@@ -242,5 +257,10 @@ frame:SetScript("OnEvent", function(self, event, arg)
         end
     else
         record(event, arg)
+        if event == "PLAYER_REGEN_ENABLED" then
+            C_Timer.After(0.25, function()
+                if not combat then record("PLAYER_REGEN_ENABLED") end
+            end)
+        end
     end
 end)
