@@ -4,6 +4,11 @@
 
 [Alpha testing](https://github.com/xKingPanda/xp-insight/pull/1) is in progress. No stable builds have shipped.
 
+### 0.1.0-alpha.3
+
+- Added per-character time formats and a hidden time option.
+- Clear the previous kill sample when Well Fed or Well-Rested stacks change on English clients.
+
 ### 0.1.0-alpha.2
 
 - Shortened the time estimate and tightened the spacing between values.
