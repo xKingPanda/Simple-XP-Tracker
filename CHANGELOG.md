@@ -4,6 +4,12 @@
 
 [Alpha testing](https://github.com/xKingPanda/xp-insight/pull/1) is in progress. No stable builds have shipped.
 
+### 0.1.0-alpha.4
+
+- Keep the last valid kill estimate through quests, zoning, reloads and changes in group composition.
+- Show a blue estimate for active food, sleeping bag and rested bonuses.
+- Add per-character display controls under Options > AddOns > XP Insight.
+
 ### 0.1.0-alpha.3
 
 - Added per-character time formats and a hidden time option.
