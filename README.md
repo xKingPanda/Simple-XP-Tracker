@@ -2,9 +2,9 @@
 
 **How many more kills until the next level?** XP Insight is a movable text widget for World of Warcraft: Forever. It shows remaining XP, an estimate based on the last verified kill and a recent leveling pace.
 
-![Three widget concepts](docs/Preview.svg)
+> **37 kills** | 4,255 XP | 21m
 
-Only the single line is implemented in this alpha. The illustration compares layout options. In-game validation is pending.
+One line of small text, with no panel or background. In-game validation is pending.
 
 ## Try the alpha
 
@@ -16,7 +16,7 @@ Only the single line is implemented in this alpha. The illustration compares lay
 
 - **Kills** assumes the same XP per enemy. With 115 XP per kill, 4,255 XP takes 37 kills and 4,256 takes 38. The alpha matches English kill messages to a player XP change within half a second. Restricted messages, overlapping kills and changes in rested status can leave the count blank.
 - **XP** is the amount left in the current level. A quest reduces this value without supplying a new kill sample.
-- **Time** uses all XP gains in the last five minutes, including quests. It appears after three gains spanning at least 30 seconds. Large rewards can briefly shorten the estimate.
+- **Time** uses all XP gains in the last five minutes, including quests. It appears after three gains spanning at least 30 seconds. The estimate updates on gains and sample expiry, rounded up to whole minutes or seconds under a minute.
 
 ## Development
 
