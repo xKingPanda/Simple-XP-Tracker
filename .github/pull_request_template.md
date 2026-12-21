@@ -1,9 +1,11 @@
-## Player impact
+## What changed and why
 
-Related issue #
+<!-- Link the issue with Closes # or Refs # for partial work. -->
 
-## Verification
+## Evidence
 
-- [ ] Added or updated regression coverage
-- [ ] Recorded the Forever build and manual results for gameplay changes
-- [ ] Checked existing settings and updated the changelog where applicable
+<!-- Include relevant automated results. For gameplay changes, list the client build, locale and observed behavior, or link a pending verification issue. -->
+
+## Compatibility
+
+<!-- Note effects on saved settings, upgrades and the changelog when applicable. -->

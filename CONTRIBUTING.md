@@ -1,6 +1,13 @@
 # Working on XP Insight
 
-Start with an issue describing a player-visible problem, an example and a way to verify the fix. Link the pull request to that issue. Use a feature branch and include a regression test for changed behavior.
+Start with an issue describing a player-visible problem, an example and a way to verify the fix. Link the pull request to that issue. Branch from the latest `main`. Keep each pull request focused on one independently testable change. Include a regression test for changed behavior.
+
+## Review and merge
+
+- Report automated results separately from in-game observations. Link unresolved checks to an open issue.
+- Use `Closes #123` when merging completes the issue. Use `Refs #123` for partial progress.
+- Review the diff and wait for the test and packaging workflow to pass on the latest commit. Squash intermediate edits into one descriptive commit when they form a single change.
+- Close a milestone when its acceptance criteria are verified. Publish versioned builds from tested commits.
 
 ## Release targets
 
@@ -15,4 +22,4 @@ Start with an issue describing a player-visible problem, an example and a way to
 
 Keep the default display to one line. Prefer game events to recurring timers. Isolate new calculations from frame drawing and pass private state through the addon namespace. List new Lua files in load order in XPInsight.toc and exercise that order in tests. Preserve existing character settings when adding fields.
 
-Run `lua5.1 tests/widget.lua` on the addon branch. Test gameplay changes on Forever and record the build and locale. Update CHANGELOG.md for player-facing changes. Package only the XPInsight folder and verify upgrades before tagging a release.
+Run `lua5.1 tests/widget.lua` from the repository root. Test gameplay changes on Forever and record the build and locale. Update CHANGELOG.md for player-facing changes. Package only the XPInsight folder and verify upgrades before tagging a release.
