@@ -15,7 +15,7 @@ jobs:
       archive: ${{ steps.package.outputs.archive }}
       channel: ${{ steps.package.outputs.channel }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6.0.3
         with:
           persist-credentials: false
       - name: Run Lua tests
@@ -45,7 +45,7 @@ jobs:
           (cd staging && lua5.1 ../tests/widget.lua)
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6.0.0
         with:
           name: SimpleXPTracker
           path: ${{ steps.package.outputs.archive }}
@@ -57,7 +57,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7.0.0
         with:
           name: SimpleXPTracker
       - name: Attach tested ZIP
@@ -73,7 +73,7 @@ jobs:
     needs: [build, attach]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7.0.0
         with:
           name: SimpleXPTracker
       - name: Resolve Forever version and upload only on release
