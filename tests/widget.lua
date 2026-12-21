@@ -1,5 +1,5 @@
 local xp, level, bonus, now = 545, 10, nil, 0
-local scripts, timer, tick, text, visible = {}
+local scripts, timer, expire, text, visible = {}
 local frame = setmetatable({}, {__index = function() return function() end end})
 function frame:SetScript(key, f) scripts[key] = f end
 function frame:CreateFontString() return self end
@@ -17,7 +17,7 @@ function BreakUpLargeNumbers(n) return tostring(n) end
 SlashCmdList = {}
 C_Timer = {
     After = function(_, f) timer = f end,
-    NewTicker = function(_, f) tick = f end,
+    NewTimer = function(_, f) expire = f; return {Cancel = function() expire = nil end} end,
 }
 assert(loadfile("XPInsight/XPInsight.lua"))("XPInsight")
 local function fire(event, arg) scripts.OnEvent(frame, event, arg) end
@@ -42,10 +42,13 @@ timer()
 check("38 kills")
 check("4256 XP")
 now, xp = 30, 745
-tick()
+fire("PLAYER_XP_UPDATE")
 timer()
 check("37 kills")
-check("25m 02s")
+check("26m")
+now = 301
+expire()
+assert(not text:find("26m") and not expire)
 bonus = 100
 fire("UPDATE_EXHAUSTION")
 noKills()
@@ -53,7 +56,7 @@ kill()
 timer()
 check("36 kills")
 bonus = nil
-tick()
+fire("UPDATE_EXHAUSTION")
 noKills()
 kill()
 kill()
@@ -64,11 +67,12 @@ timer()
 fire("GROUP_ROSTER_UPDATE")
 noKills()
 level, xp = 11, 1
-tick()
+fire("PLAYER_XP_UPDATE")
 noKills()
 check("4999 XP")
-assert(visible and not text:find("m "))
+assert(visible and not text:find("c2deea"))
 xp = 5000
-tick()
+fire("PLAYER_XP_UPDATE")
+timer()
 assert(not visible)
 print("Widget checks passed")
