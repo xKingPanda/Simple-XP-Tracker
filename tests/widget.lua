@@ -14,6 +14,8 @@ function UnitLevel() return level end
 function GetXPExhaustion() return bonus end
 function GetTime() return now end
 function BreakUpLargeNumbers(n) return tostring(n) end
+local buffs = {}
+C_UnitAuras = {GetAuraDataBySpellName = function(_, name) return buffs[name] end}
 SlashCmdList = {}
 C_Timer = {
     After = function(_, f) timer = f end,
@@ -46,7 +48,23 @@ fire("PLAYER_XP_UPDATE")
 timer()
 check("37 kills")
 check("26m")
-now = 301
+local cmd = SlashCmdList.XPINSIGHT
+cmd("time clock")
+check("0:26")
+cmd("time off")
+assert(not text:find("c2deea"))
+cmd("time hm")
+now = 90
+xp = 746
+fire("PLAYER_XP_UPDATE")
+timer()
+check("1h 15m")
+cmd("time minutes")
+check("75m")
+cmd("reset")
+assert(XPInsightDB.time == "minutes")
+cmd("time hm")
+now = 391
 expire()
 assert(not text:find("26m") and not expire)
 bonus = 100
@@ -66,6 +84,21 @@ kill()
 timer()
 fire("GROUP_ROSTER_UPDATE")
 noKills()
+for _, name in ipairs({"Well Fed", "Well-Rested"}) do
+    kill()
+    timer()
+    assert(text:find(" kills"))
+    buffs[name] = {applications = 1}
+    fire("UNIT_AURA", "player")
+    noKills()
+    kill()
+    timer()
+    buffs[name].applications = 2
+    fire("UNIT_AURA", "player")
+    noKills()
+    buffs[name] = nil
+    fire("UNIT_AURA", "player")
+end
 level, xp = 11, 1
 fire("PLAYER_XP_UPDATE")
 noKills()
