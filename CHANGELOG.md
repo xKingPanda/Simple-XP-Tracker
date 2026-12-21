@@ -1,0 +1,15 @@
+# Changelog
+
+## Unreleased
+
+[Alpha testing](https://github.com/xKingPanda/xp-insight/pull/1) is in progress. No stable builds have shipped.
+
+### 0.1.0-alpha.2
+
+- Shortened the time estimate and tightened the spacing between values.
+- Replaced once-per-second polling with game events and sample expiration.
+
+### 0.1.0-alpha.1
+
+- Added remaining XP, English kill estimates and a five-minute leveling pace.
+- Added Shift-drag placement per character and `/xpi reset`.

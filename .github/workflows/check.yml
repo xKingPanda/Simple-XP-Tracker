@@ -1,0 +1,35 @@
+name: Test and package
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  widget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check addon layout
+        id: layout
+        run: |
+          if [ -d XPInsight ] || [ -d tests ]; then
+            test -f XPInsight/XPInsight.toc
+            test -f tests/widget.lua
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test Lua and package runtime
+        if: steps.layout.outputs.present == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y lua5.1
+          find XPInsight -name '*.lua' -exec luac5.1 -p {} +
+          lua5.1 tests/widget.lua
+          zip -r XPInsight.zip XPInsight
+          unzip -t XPInsight.zip
+      - uses: actions/upload-artifact@v4
+        if: steps.layout.outputs.present == 'true'
+        with:
+          name: Forever-build
+          path: XPInsight.zip
