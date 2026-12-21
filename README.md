@@ -8,6 +8,8 @@ One line of small text, with no panel or background. In-game validation is pendi
 
 ## Try the alpha
 
+[Download the alpha source ZIP](https://github.com/xKingPanda/xp-insight/archive/refs/heads/feature/compact-widget.zip) and extract it. The [draft implementation](https://github.com/xKingPanda/xp-insight/pull/1) is awaiting [in-game verification](https://github.com/xKingPanda/xp-insight/issues/2).
+
 1. Copy the inner `XPInsight` folder into `_forever_/Interface/AddOns/`. Check that `XPInsight/XPInsight.toc` sits directly inside it.
 2. Enable XP Insight and log in on a leveling character. Look below the center of the screen.
 3. Hold Shift and drag the text to move it. Use `/xpi reset` to restore the default position. Placement is saved per character.
@@ -20,6 +22,8 @@ One line of small text, with no panel or background. In-game validation is pendi
 
 ## Development
 
-Run `lua tests/widget.lua` from the repository root. The tests simulate WoW events. Before release, compare the count against consecutive solo kills on the Forever client, turn in a quest, move the widget and verify its position after `/reload`.
+On the addon branch, run `lua tests/widget.lua` from the repository root. The tests simulate WoW events. Before release, compare the count against consecutive solo kills on the Forever client, turn in a quest, move the widget and verify its position after `/reload`.
 
-See the [publishing guide](docs/Publishing.md) for packaging and updates.
+See the [publishing guide](https://github.com/xKingPanda/xp-insight/blob/feature/compact-widget/docs/Publishing.md) for packaging and updates.
+
+[Milestones](https://github.com/xKingPanda/xp-insight/milestones) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
