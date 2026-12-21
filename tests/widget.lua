@@ -1,5 +1,5 @@
 local xp, level, bonus, now = 545, 10, nil, 0
-local scripts, timer, expire, text, visible = {}
+local scripts, text, visible = {}
 local frame = setmetatable({}, {__index = function() return function() end end})
 function frame:SetScript(key, f) scripts[key] = f end
 function frame:CreateFontString() return self end
@@ -36,10 +36,17 @@ function InCombatLockdown() return locked end
 local buffs = {}
 C_UnitAuras = {GetAuraDataBySpellName = function(_, name) return buffs[name] end}
 SlashCmdList = {}
+local callbacks = {}
 C_Timer = {
-    After = function(_, f) timer = f end,
-    NewTimer = function(_, f) expire = f; return {Cancel = function() expire = nil end} end,
+    After = function(delay, fn) callbacks[delay] = fn end,
 }
+local function timer()
+    for _, delay in ipairs({0.25, 0.5}) do
+        local fn = callbacks[delay]
+        callbacks[delay] = nil
+        if fn then fn() end
+    end
+end
 assert(loadfile("XPInsight/XPInsight.lua"))("XPInsight")
 local function fire(event, arg) scripts.OnEvent(frame, event, arg) end
 local function check(s) assert(text:find(s, 1, true), text) end
@@ -84,8 +91,30 @@ cmd("reset")
 assert(XPInsightDB.time == "minutes")
 cmd("time hm")
 now = 391
-expire()
-assert(not text:find("26m") and not expire)
+fire("UPDATE_EXHAUSTION")
+check("1h 15m")
+locked = true
+fire("PLAYER_REGEN_DISABLED")
+check("1h 15m")
+locked = false
+fire("PLAYER_REGEN_ENABLED")
+timer()
+check("1h 15m")
+cmd("time clock")
+check("1:15")
+cmd("time hm")
+controls, panel = {}, nil
+assert(loadfile("XPInsight/XPInsight.lua"))("XPInsight")
+fire("ADDON_LOADED", "XPInsight")
+fire("PLAYER_ENTERING_WORLD")
+check("1h 15m")
+for i = 1, 3 do
+    now, xp = now + 15, xp + 1
+    fire("PLAYER_XP_UPDATE")
+    timer()
+    if i < 3 then check("1h 15m") end
+end
+check("17h 43m")
 check("37 kills")
 fire("PLAYER_ENTERING_WORLD")
 fire("GROUP_ROSTER_UPDATE")
@@ -100,6 +129,7 @@ assert(XPInsightDB.baseXP == 115)
 function UnitXPMax() return 11000 end
 level, xp = 11, 900
 fire("PLAYER_XP_UPDATE")
+assert(not text:find("c2deea"))
 local function award(amount, isKill)
     local prefix = isKill and "Wolf dies, you gain " or "You gain "
     fire("CHAT_MSG_COMBAT_XP_GAIN", prefix .. amount .. " experience.")
@@ -177,4 +207,23 @@ xp = 11000
 fire("PLAYER_XP_UPDATE")
 timer()
 assert(not visible)
+-- Exercise repeated window rollover at a constant rate.
+level, xp = 13, 0
+fire("PLAYER_XP_UPDATE")
+for i = 1, 3600 do
+    now = now + 1
+    award(1, false)
+end
+check("2:04")
+assert(XPInsightDB.etaSeconds == 7400)
+now = now + 3600
+award(1, false)
+check("2:04")
+XPInsightDB = {baseXP = 0, time = "unknown", etaSeconds = -1, x = "bad"}
+controls, panel = {}, nil
+assert(loadfile("XPInsight/XPInsight.lua"))("XPInsight")
+fire("ADDON_LOADED", "XPInsight")
+fire("PLAYER_ENTERING_WORLD")
+assert(XPInsightDB.time == "hm" and not XPInsightDB.x and not XPInsightDB.etaSeconds)
+noKills()
 print("Widget checks passed")
