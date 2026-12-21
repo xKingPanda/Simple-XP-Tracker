@@ -31,6 +31,8 @@ function UnitLevel() return level end
 function GetXPExhaustion() return bonus end
 function GetTime() return now end
 function BreakUpLargeNumbers(n) return tostring(n) end
+local locked = false
+function InCombatLockdown() return locked end
 local buffs = {}
 C_UnitAuras = {GetAuraDataBySpellName = function(_, name) return buffs[name] end}
 SlashCmdList = {}
@@ -147,6 +149,30 @@ level, xp = 12, 1
 fire("PLAYER_XP_UPDATE")
 check("110 kills")
 assert(visible and not text:find("c2deea"))
+for _, case in ipairs({{true, 0, 0, 105}, {false, 3, 0, 107}, {false, 0, 2000, 100}, {true, 3, 2000, 93}}) do
+    bonuses(case[1], case[2], case[3])
+    local expected = "110 |cff66aaff(" .. case[4] .. ")"
+    check(expected)
+    locked = true
+    fire("PLAYER_REGEN_DISABLED")
+    bonuses(false, 0, nil)
+    fire("UPDATE_EXHAUSTION")
+    check(expected)
+    locked = false
+    fire("PLAYER_REGEN_ENABLED")
+    timer()
+    check("110 kills")
+end
+bonuses(true, 0, 0)
+locked = true
+fire("PLAYER_REGEN_DISABLED")
+bonuses(false, 0, nil)
+award(105, true)
+check("109 |cff66aaff(104)")
+locked = false
+fire("PLAYER_REGEN_ENABLED")
+timer()
+check("109 kills")
 xp = 11000
 fire("PLAYER_XP_UPDATE")
 timer()
