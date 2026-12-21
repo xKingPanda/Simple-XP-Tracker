@@ -1,22 +1,29 @@
 # XP Insight
 
-**How many more of this enemy do I need to defeat to level up?**
+**How many more kills until the next level?** XP Insight is a movable text widget for World of Warcraft: Forever. It shows remaining XP, an estimate based on the last verified kill and a recent leveling pace.
 
-XP Insight is a planned Lua addon for World of Warcraft: Forever. The design puts the answer, remaining XP and estimated time to level in one movable line.
+> **37 kills** | 4,255 XP | 21m
 
-> **37 kills** | 4,255 XP | 20m 30s
+One line of small text, with no panel or background. In-game validation is pending.
 
-This is a design example. There is no installable build yet.
+## Try the alpha
 
-## How the estimate should work
+[Download the alpha source ZIP](https://github.com/xKingPanda/xp-insight/archive/refs/heads/feature/compact-widget.zip) and extract it. The [draft implementation](https://github.com/xKingPanda/xp-insight/pull/1) is awaiting [in-game verification](https://github.com/xKingPanda/xp-insight/issues/2).
 
-With 4,255 XP left and 115 XP per kill, it takes 37 kills to level. Even one more point of required XP raises that to 38. The estimate assumes the same enemy level and XP bonuses.
+1. Copy the inner `XPInsight` folder into `_forever_/Interface/AddOns/`. Check that `XPInsight/XPInsight.toc` sits directly inside it.
+2. Enable XP Insight and log in on a leveling character. Look below the center of the screen.
+3. Hold Shift and drag the text to move it. Use `/xpi reset` to restore the default position. Placement is saved per character.
 
-A quest reward should reduce the XP remaining without changing the estimated value of a kill. If several enemies die together and the game reports a single XP gain, the tracker should skip that sample. Time to level uses recent XP earned per minute and stays hidden until enough data is available.
+## Read the estimate
 
-## Roadmap
+- **Kills** assumes the same XP per enemy. With 115 XP per kill, 4,255 XP takes 37 kills and 4,256 takes 38. The alpha matches English kill messages to a player XP change within half a second. Restricted messages, overlapping kills and changes in rested status can leave the count blank.
+- **XP** is the amount left in the current level. A quest reduces this value without supplying a new kill sample.
+- **Time** uses all XP gains in the last five minutes, including quests. It appears after three gains spanning at least 30 seconds. The estimate updates on gains and sample expiry, rounded up to whole minutes or seconds under a minute.
 
-- [ ] Verify which game events reliably connect an XP gain to a single enemy.
-- [ ] Test the estimate in isolation with rounding boundaries, rested XP expiration, group changes and level transitions.
-- [ ] Build a text-only widget that remembers its position after a UI reload.
-- [ ] Compare predictions with actual solo kills in game before packaging a CurseForge release.
+## Development
+
+On the addon branch, run `lua tests/widget.lua` from the repository root. The tests simulate WoW events. Before release, compare the count against consecutive solo kills on the Forever client, turn in a quest, move the widget and verify its position after `/reload`.
+
+See the [publishing guide](https://github.com/xKingPanda/xp-insight/blob/feature/compact-widget/docs/Publishing.md) for packaging and updates.
+
+[Milestones](https://github.com/xKingPanda/xp-insight/milestones) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
