@@ -2,15 +2,13 @@
 
 **How many more kills until the next level?** Simple XP Tracker is a movable text widget for World of Warcraft: Forever. It shows remaining XP, an estimate based on the last verified kill and a recent leveling pace.
 
-> **37 (36) kills** | 4,255 XP | 21m
-
-One line of small text, with no panel or background. Alpha.7 is available for testing. [Live verification](https://github.com/xKingPanda/simple-xp-tracker/issues/2) is in progress.
+![Simple XP Tracker in WoW Forever showing 461 kills, 427 with bonuses, 110,522 XP remaining and 12h 45m to level](docs/widget.png)
 
 ## Installation
 
-[Download the development source ZIP](https://github.com/xKingPanda/simple-xp-tracker/archive/refs/heads/main.zip) and extract it. Remove the previous `XPInsight` folder before enabling Simple XP Tracker. To keep settings with WoW closed, copy each character’s `SavedVariables/XPInsight.lua` to `SimpleXPTracker.lua` in the same directory and rename `XPInsightDB` to `SimpleXPTrackerDB` in the copy.
+[Download the beta](https://github.com/xKingPanda/simple-xp-tracker/releases/tag/v0.1.0-beta.1) and extract the attached SimpleXPTracker ZIP. Remove the previous `XPInsight` folder before enabling Simple XP Tracker. To keep settings with WoW closed, copy each character’s `SavedVariables/XPInsight.lua` to `SimpleXPTracker.lua` in the same directory and rename `XPInsightDB` to `SimpleXPTrackerDB` in the copy.
 
-1. Copy the inner `SimpleXPTracker` folder into `_forever_/Interface/AddOns/`. Check that `SimpleXPTracker/SimpleXPTracker.toc` sits directly inside it.
+1. Copy the `SimpleXPTracker` folder into `_forever_/Interface/AddOns/`. Check that `SimpleXPTracker/SimpleXPTracker.toc` sits directly inside it.
 2. Enable Simple XP Tracker and log in on a leveling character. Look below the center of the screen.
 3. Hold Shift and drag the text to move it. Use `/sxp reset` to restore the default position. Placement is saved per character.
 

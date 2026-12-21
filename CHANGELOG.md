@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-beta.1
 
-[Alpha testing](https://github.com/xKingPanda/simple-xp-tracker/pull/1) is in progress. No stable builds have shipped.
+First public beta for WoW Forever 1.60.1. The runtime is unchanged from alpha.7.
+
+- Track estimated kills, XP remaining and time to level in one movable line.
+- Compare normal kills with estimates for food, sleeping bag stacks and rested XP.
+- Adjust time format and bonus visibility per character under Options > AddOns > Simple XP Tracker.
+
+Kill detection currently requires English XP messages.
 
 ### 0.1.0-alpha.7
 
