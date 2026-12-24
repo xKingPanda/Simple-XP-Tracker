@@ -29,7 +29,7 @@ The format is saved per character. Hours are omitted below one hour in the defau
 
 ## Read the estimate
 
-- **Kills** assumes the same XP per enemy. With 115 XP per kill, 4,255 XP takes 37 kills and 4,256 takes 38. The alpha matches English kill messages to a player XP change within half a second. Unmatched messages leave the last valid sample intact.
+- **Kills** assumes the same XP per enemy. With 115 XP per kill, 4,255 XP takes 37 kills and 4,256 takes 38. The beta matches English kill messages to a player XP change within half a second. Unmatched messages leave the last valid sample intact.
 - **XP** is the amount left in the current level. A quest reduces this value without supplying a new kill sample.
 - **Time** uses XP gains from the last five minutes, including quests. Three gains spanning at least 30 seconds establish a pace. During downtime, the last estimate stays visible through combat, zoning and reloads. It refreshes when enough new data is available and resets on level-up.
 
