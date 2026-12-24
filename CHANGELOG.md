@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `/sxp reset` and `/sxp time` now accept mixed case and extra spaces.
+
 ## 0.1.0-beta.1
 
 First public beta for WoW Forever 1.60.1. The runtime is unchanged from alpha.7.
