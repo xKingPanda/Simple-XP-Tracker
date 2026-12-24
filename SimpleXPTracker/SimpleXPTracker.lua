@@ -287,7 +287,8 @@ frame:SetScript("OnEvent", function(self, event, arg)
         self:RegisterUnitEvent("UNIT_AURA", "player")
         SLASH_SIMPLEXPTRACKER1 = "/sxp"
         SlashCmdList.SIMPLEXPTRACKER = function(cmd)
-            local mode = cmd:lower():match("^time%s+(%a+)%s*$")
+            cmd = cmd:lower():match("^%s*(.-)%s*$")
+            local mode = cmd:match("^time%s+(%a+)$")
             if formats[mode] then
                 SimpleXPTrackerDB.time = mode
                 render()
