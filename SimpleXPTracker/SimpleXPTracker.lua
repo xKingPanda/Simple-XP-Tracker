@@ -10,6 +10,24 @@ label:SetPoint("CENTER")
 label:SetShadowOffset(1, -1)
 
 local last, level, perKill, pending
+local recent, total, context = {}, 0, nil
+local nextWindow = {[1]=5, [5]=10, [10]=25, [25]=1}
+
+local function clearWindow()
+    recent, total = {}, 0
+    if SimpleXPTrackerDB.window > 1 then perKill = nil end
+end
+
+local function addKill(base)
+    local db = SimpleXPTrackerDB
+    db.baseXP = base
+    if db.window == 1 then perKill = base return end
+    if #recent == db.window then total = total - table.remove(recent, 1) end
+    recent[#recent + 1] = base
+    total = total + base
+    perKill = total / #recent
+end
+
 local rested = 0
 local displayed, moving, hourly
 local WINDOW, MIN_SPAN, MIN_GAINS = 300, 30, 3
@@ -35,11 +53,12 @@ end
 
 local function killText(left, perKill, rested, bonus)
     local normal = math.ceil(left / perKill)
-    local count = "|cffffd166" .. normal
+    local count = "|cffffd166" .. (SimpleXPTrackerDB.window > 1 and "~" or "") .. normal
     if not SimpleXPTrackerDB.hideBonus and (bonus > 100 or rested > 0) then
         -- The rested pool covers total doubled XP, including the ordinary half.
         local extra = math.floor(math.min(rested, left) / 2)
         local rate = math.max(1, math.floor(perKill * bonus / 100 + 0.5))
+        if SimpleXPTrackerDB.window > 1 then rate = perKill * bonus / 100 end
         local boosted = math.ceil((left - extra) / rate)
         count = count .. " |cff66aaff(" .. boosted .. ")|r|cffffd166"
     end
@@ -147,8 +166,7 @@ local function settle()
     if not batch then return end
     if batch.count == 1 and batch.delta > 0 and batch.amount == batch.delta and not batch.invalid then
         local ordinary = batch.amount - math.min(math.floor(batch.pool / 2), math.floor(batch.amount / 2))
-        perKill = math.max(1, math.floor(ordinary * 100 / batch.percent + 0.5))
-        SimpleXPTrackerDB.baseXP = perKill
+        addKill(math.max(1, math.floor(ordinary * 100 / batch.percent + 0.5)))
     end
     render()
 end
@@ -215,6 +233,18 @@ local function record(event, message)
     local changed = auraChanged or previousPool ~= rested
     if reset then
         pending = nil
+        if level ~= lvl or (last and xp < last) then clearWindow() end
+        if event == "PLAYER_ENTERING_WORLD" and GetInstanceInfo then
+            local _, kind, difficulty, _, _, _, _, id = GetInstanceInfo()
+            if readable(kind) and readable(id) and readable(difficulty) then
+                local zone = kind == "none" and "world" or tostring(id) .. "/" .. tostring(difficulty)
+                if zone ~= context then clearWindow() end
+                context = zone
+            else
+                clearWindow()
+                context = nil
+            end
+        end
         if level ~= lvl or (last and xp < last) then
             samples, first, tail, hourly = {}, 1, 0, nil
         end
@@ -248,7 +278,8 @@ local function loadPreferences()
     if (db.etaSeconds or 0) <= 0 then db.etaSeconds = nil end
     if not formats[db.time] then db.time = "hm" end
     db.hideBonus = db.hideBonus == true
-    perKill = db.baseXP
+    if not nextWindow[db.window] then db.window = 1 end
+    if db.window == 1 then perKill = db.baseXP end
 end
 
 local function style(font)
@@ -274,7 +305,10 @@ frame:SetScript("OnEnter", function(self)
     GameTooltip:SetText("Simple XP Tracker")
     if hourly then GameTooltip:AddDoubleLine("Last pace", number(hourly) .. " XP/hr") end
     if db.tip == "Detailed" then
-        if perKill then GameTooltip:AddDoubleLine("Base XP per kill", tostring(perKill)) end
+        if perKill then
+            local name = db.window == 1 and "Base XP per kill" or "Mean base XP (" .. #recent .. " samples)"
+            GameTooltip:AddDoubleLine(name, string.format("%.1f", perKill))
+        end
         if rested > 0 then GameTooltip:AddDoubleLine("Rested XP", number(rested)) end
     end
     GameTooltip:AddLine(db.locked and "Position locked" or "Shift-drag to move", .8, .8, .8)
@@ -297,7 +331,7 @@ local function registerOptions()
     caption("Preview with sample values", -52)
     local preview = caption("", -78)
     caption("Display", -122)
-    caption("Position and defaults", -302)
+    caption("Estimates and position", -302)
     local rows, sync = {}
     local function refresh()
         for _, row in ipairs(rows) do row.control:SetText(row.title .. ": " .. row.value()) end
@@ -324,6 +358,12 @@ local function registerOptions()
             return (not not db[key] ~= (inverted or false)) and "On" or "Off"
         end)
     end
+    local function setWindow(size)
+        if db.window == size then return end
+        db.window = size
+        clearWindow()
+        if size == 1 then perKill = db.baseXP end
+    end
     local function preset(name)
         db.profile = name
         db.hideBonus, db.hideKills, db.hideXP = false, false, false
@@ -343,8 +383,12 @@ local function registerOptions()
     button(16,-252,"Tooltip",function() db.tip = tips[db.tip] end,function() return db.tip end)
     button(246,-252,"Text size",function() db.size = sizes[db.size] end,function() return db.size .. "%" end)
     toggle(16,-330,"Lock position","locked")
-    button(246,-330,"Reset position",resetPosition)
+    button(246,-364,"Reset position",resetPosition)
+    button(246,-330,"Estimate",function() setWindow(nextWindow[db.window]) end,function()
+        return db.window == 1 and "Last kill" or "Last " .. db.window .. " kills"
+    end)
     button(16,-364,"Restore display defaults",function()
+        setWindow(1)
         preset("Standard")
         db.size, db.locked = 100, false
     end)
