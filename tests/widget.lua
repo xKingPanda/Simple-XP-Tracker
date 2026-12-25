@@ -236,4 +236,54 @@ fire("ADDON_LOADED", "SimpleXPTracker")
 fire("PLAYER_ENTERING_WORLD")
 assert(SimpleXPTrackerDB.time == "hm" and not SimpleXPTrackerDB.x and not SimpleXPTrackerDB.etaSeconds)
 noKills()
+panel.OnShow()
+local function click(title)
+    for _, button in ipairs(controls) do
+        if button.caption:sub(1, #title) == title then button.OnClick() return end
+    end
+    error("Missing control " .. title)
+end
+click("Compact numbers")
+check("7.4k XP")
+assert(SimpleXPTrackerDB.profile == "Custom")
+click("Remaining XP")
+assert(not visible)
+click("Restore display defaults")
+assert(visible)
+check("7400 XP")
+click("Profile")
+assert(SimpleXPTrackerDB.tip == "Detailed")
+local tip = {}
+GameTooltip = {
+    SetOwner = function(_, owner) tip.owner = owner end,
+    IsOwned = function(_, owner) return tip.owner == owner end,
+    SetText = function() end,
+    AddDoubleLine = function(_, key, value) tip[key] = value end,
+    AddLine = function() end,
+    Show = function() tip.open = true end,
+    Hide = function() tip.open = false end,
+}
+now = now + 15
+award(10, false)
+now = now + 15
+award(10, false)
+now = now + 15
+award(10, false)
+scripts.OnEnter(frame)
+assert(tip.open and tip["Last pace"] == "2400 XP/hr")
+scripts.OnLeave(frame)
+assert(not tip.open)
+click("Profile")
+scripts.OnEnter(frame)
+assert(not tip.open)
+function IsShiftKeyDown() return true end
+local moved = false
+function frame:StartMoving() moved = true end
+click("Lock position")
+scripts.OnDragStart(frame)
+scripts.OnDragStop(frame)
+assert(not moved)
+click("Lock position")
+scripts.OnDragStart(frame)
+assert(moved)
 print("Widget checks passed")
