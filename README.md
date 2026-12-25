@@ -18,6 +18,15 @@
 
 Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag. Restore display defaults leaves placement and recorded XP intact. Reset position moves only the widget. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
 
+## Completed quests
+
+Open **Options > AddOns > Simple XP Tracker > Quest settings**. The yellow `(+XP)` is the sum of known XP rewards for completed quests still in your log. Hover for the count. Missing rewards are skipped. The actual XP gap stays white.
+
+- **Ready to Level** replaces the visible timer in green when turn-ins cover the gap. Your kill count stays unchanged by default.
+- **Kill count** and **Time to level** independently subtract those rewards from estimates. They assume you turn everything in. Travel time is excluded.
+- **Blizzard XP bar** is off by default. Enable it for a yellow strip from current XP to projected XP, capped at the end of the bar. It leaves the bottom visible for rested XP. Replacement bars and unsupported layouts may show only the widget.
+- Turn off **Track quest XP** to stop scanning and hide both previews. All choices are per character.
+
 ## Kill estimates
 
 Under **Estimates and position**, click **Estimate** to cycle between the last verified kill (default) and the last 5, 10 or 25 kills. A tilde marks a rolling estimate. It uses the available samples immediately. Detailed hover shows the sample count. Quest rewards reduce remaining XP without entering the average.

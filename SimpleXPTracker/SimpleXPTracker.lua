@@ -133,23 +133,116 @@ local function number(n)
     return BreakUpLargeNumbers(n)
 end
 
-local function lineFor(left, rate, pool, bonus, seconds)
+local questXP, questCount = 0, 0
+
+-- Read only active, completed log entries. Never change the selected quest.
+local function completedRewards()
+    local log = C_QuestLog
+    if not (log and log.GetNumQuestLogEntries and log.GetInfo and log.IsComplete and GetQuestLogRewardXP) then
+        return 0, 0
+    end
+    local seen, total, count = {}, 0, 0
+    for i = 1, log.GetNumQuestLogEntries() do
+        local info = log.GetInfo(i)
+        if readable(info) and info and not info.isHeader and not info.isHidden then
+            local id = info.questID
+            if readable(id) and type(id) == "number" and id > 0 and not seen[id] then
+                seen[id] = true
+                local done = log.IsComplete(id)
+                if readable(done) and (done == true or done == 1) then
+                    local xp = GetQuestLogRewardXP(id)
+                    if readable(xp) and type(xp) == "number" and xp > 0 and xp < math.huge then
+                        total, count = total + xp, count + 1
+                    end
+                end
+            end
+        end
+    end
+    return total, count
+end
+
+local function scanQuests()
+    local db = SimpleXPTrackerDB
+    questXP, questCount = 0, 0
+    if db.disableQuests then return end
+    local ok, total, count = pcall(completedRewards)
+    if ok then questXP, questCount = total, count end
+end
+
+local function lineFor(left, rate, pool, bonus, seconds, rewards)
     local db, parts = SimpleXPTrackerDB, {}
-    if rate and not db.hideKills then parts[1] = killText(left, rate, pool, bonus) end
-    if not db.hideXP then parts[#parts + 1] = "|cffffffff" .. number(left) .. " XP|r" end
-    local eta = seconds and formatTime(seconds)
-    if eta then parts[#parts + 1] = "|cffc2deea" .. eta .. "|r" end
+    local ready = rewards >= left and not db.hideReady and db.time ~= "off"
+    local after = math.max(0, left - rewards)
+    local killsLeft = db.questKills and after or left
+    if rate and not db.hideKills then parts[1] = killText(killsLeft, rate, pool, bonus) end
+    local xp = not db.hideXP and ("|cffffffff" .. number(left) .. " XP|r") or ""
+    if rewards > 0 and not db.hideQuestXP then
+        xp = xp .. (xp == "" and "" or " ") .. "|cffffd100(+" .. number(rewards) .. ")|r"
+    end
+    if xp ~= "" then parts[#parts + 1] = xp end
+    if ready then
+        parts[#parts + 1] = "|cff40ff60Ready to Level|r"
+    elseif seconds then
+        if db.questTime then seconds = seconds * after / left end
+        local eta = seconds > 0 and formatTime(seconds)
+        if eta then parts[#parts + 1] = "|cffc2deea" .. eta .. "|r" end
+    end
     return table.concat(parts, " |cffa6bcc8|||r ")
+end
+
+-- Each strip belongs to an XP status bar, so it follows native visibility.
+-- Leave the bottom of the bar clear for Blizzard's rested fill.
+local strips = {}
+local function drawStrip(bar, cap)
+    local strip = strips[bar]
+    if not strip then
+        if InCombatLockdown() then return end
+        strip = bar:CreateTexture(nil, "OVERLAY")
+        strip:SetColorTexture(1, .82, 0, .78)
+        strip:Hide()
+        strips[bar] = strip
+        bar:HookScript("OnSizeChanged", function()
+            if not SimpleXPTrackerDB.questBar or questXP <= 0 or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()) then return end
+            local max = UnitXPMax("player")
+            if readable(max) and max and last and last < max then drawStrip(bar, max) end
+        end)
+    end
+    strip:Hide()
+    if bar.GetOrientation and bar:GetOrientation() ~= "HORIZONTAL" then return end
+    local width, height = bar:GetSize()
+    if not readable(width) or not readable(height) or width <= 0 or height <= 0 then return end
+    local edge, direction = "TOPLEFT", 1
+    if bar.GetReverseFill and bar:GetReverseFill() then edge, direction = "TOPRIGHT", -1 end
+    strip:ClearAllPoints()
+    strip:SetPoint(edge, bar, edge, direction * width * last / cap, 0)
+    strip:SetSize(width * math.min(questXP, cap - last) / cap, height * .65)
+    strip:Show()
+end
+
+local function previewBar(cap)
+    for _, strip in pairs(strips) do strip:Hide() end
+    if not cap or not SimpleXPTrackerDB.questBar or questXP <= 0 then return end
+    local enum = StatusTrackingBarInfo and StatusTrackingBarInfo.BarsEnum
+    local manager = StatusTrackingBarManager
+    local function visit(container)
+        local xp = container and container.bars and enum and container.bars[enum.Experience]
+        local bar = xp and xp.StatusBar
+        if bar and bar.CreateTexture and bar.HookScript and bar.GetSize then drawStrip(bar, cap) end
+    end
+    visit(MainStatusTrackingBarContainer or (manager and manager.MainStatusTrackingBarContainer))
+    visit(SecondaryStatusTrackingBarContainer or (manager and manager.SecondaryStatusTrackingBarContainer))
 end
 
 local function render()
     local cap = UnitXPMax("player")
-    if not readable(cap) or not cap then return end
+    if not readable(cap) or not cap then previewBar(nil) return end
     if not last or cap <= last or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()) then
+        previewBar(nil)
         frame:Hide()
         return
     end
-    local line = lineFor(cap - last, perKill, rested, percent(), SimpleXPTrackerDB.etaSeconds)
+    previewBar(cap)
+    local line = lineFor(cap - last, perKill, rested, percent(), SimpleXPTrackerDB.etaSeconds, questXP)
     if line == "" then frame:Hide() return end
     if line ~= displayed then
         displayed = line
@@ -157,6 +250,17 @@ local function render()
         frame:SetWidth(label:GetStringWidth() + 6)
     end
     frame:Show()
+end
+
+local queued
+local function queueScan()
+    if queued or SimpleXPTrackerDB.disableQuests then return end
+    queued = true
+    C_Timer.After(0.1, function()
+        queued = false
+        scanQuests()
+        render()
+    end)
 end
 
 -- Accept one named kill only when the matching XP delta arrives in the same burst.
@@ -303,6 +407,9 @@ frame:SetScript("OnEnter", function(self)
     if not GameTooltip or db.tip == "Off" then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Simple XP Tracker")
+    if questXP > 0 then
+        GameTooltip:AddDoubleLine("Completed quests (" .. questCount .. ")", "+" .. number(questXP) .. " XP", 1, 1, 1, 1, .82, 0)
+    end
     if hourly then GameTooltip:AddDoubleLine("Last pace", number(hourly) .. " XP/hr") end
     if db.tip == "Detailed" then
         if perKill then
@@ -322,6 +429,13 @@ local function registerOptions()
     title:SetPoint("TOPLEFT", 16, -16)
     title:SetText("Simple XP Tracker")
     local db = SimpleXPTrackerDB
+    local page = "Display"
+    local groups = {Display={}, Quests={}}
+    local function include(control)
+        local group = groups[page]
+        group[#group + 1] = control
+        return control
+    end
     local function caption(text, y)
         local font = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
         font:SetPoint("TOPLEFT", 16, y)
@@ -330,19 +444,23 @@ local function registerOptions()
     end
     caption("Preview with sample values", -52)
     local preview = caption("", -78)
-    caption("Display", -122)
-    caption("Estimates and position", -302)
+    include(caption("Display", -122))
+    include(caption("Estimates and position", -302))
     local rows, sync = {}
     local function refresh()
         for _, row in ipairs(rows) do row.control:SetText(row.title .. ": " .. row.value()) end
         if GameFontNormalSmall then style(preview) end
-        local line = lineFor(110522, 260, 16000, 105, 6300)
+        for name, group in pairs(groups) do
+            for _, control in ipairs(group) do control:SetShown(name == page) end
+        end
+        local line = lineFor(110522, 260, 16000, 105, 6300, db.disableQuests and 0 or 18400)
         preview:SetText(line ~= "" and line or "All fields hidden")
     end
     local function button(x, y, title, action, value)
         local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         b:SetPoint("TOPLEFT", x, y)
         b:SetSize(218, 26)
+        include(b)
         b:SetText(title)
         if value then rows[#rows + 1] = {control=b, title=title, value=value} end
         b:SetScript("OnClick", function()
@@ -391,8 +509,39 @@ local function registerOptions()
         setWindow(1)
         preset("Standard")
         db.size, db.locked = 100, false
+        db.disableQuests, db.hideQuestXP, db.hideReady = false, false, false
+        db.questKills, db.questTime, db.questBar = false, false, false
+        scanQuests()
+    end)
+    page = "Quests"
+    include(caption("Completed quests", -122))
+    button(16,-150,"Track quest XP",function()
+        db.disableQuests = not db.disableQuests
+        scanQuests()
+    end,function() return db.disableQuests and "Off" or "On" end)
+    local show = toggle(246,-150,"Yellow XP on widget","hideQuestXP",true)
+    local ready = toggle(16,-184,"Ready to Level","hideReady",true)
+    local bar = toggle(246,-184,"Blizzard XP bar","questBar")
+    include(caption("Ready to Level replaces the timer when turn-ins cover the gap.", -224))
+    include(caption("Subtract completed quest XP from estimates", -272))
+    local kills = toggle(16,-300,"Kill count","questKills")
+    local time = toggle(246,-300,"Time to level","questTime")
+    include(caption("These estimates assume you turn in every completed quest.", -342))
+    page = "Display"
+    local switch = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    switch:SetSize(156, 26)
+    switch:SetPoint("TOPLEFT", 308, -12)
+    switch:SetScript("OnClick", function()
+        page = page == "Display" and "Quests" or "Display"
+        sync()
     end)
     sync = function()
+        switch:SetText(page == "Display" and "Quest settings >" or "< Display settings")
+        bar:SetEnabled(not db.disableQuests)
+        show:SetEnabled(not db.disableQuests)
+        ready:SetEnabled(not db.disableQuests and db.time ~= "off")
+        kills:SetEnabled(not db.disableQuests and not db.hideKills)
+        time:SetEnabled(not db.disableQuests and db.time ~= "off")
         if db.profile ~= "Custom" then
             local tip = db.profile == "Minimal" and "Off" or db.profile == "Detailed" and "Detailed" or "Basic"
             if db.tip ~= tip or db.hideXP or db.hideKills or db.hideBonus or db.compact or db.time ~= "hm" then
@@ -421,7 +570,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         position()
         registerOptions()
         for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-            "CHAT_MSG_COMBAT_XP_GAIN", "UPDATE_EXHAUSTION"}) do
+            "CHAT_MSG_COMBAT_XP_GAIN", "UPDATE_EXHAUSTION", "QUEST_LOG_UPDATE", "QUEST_TURNED_IN"}) do
             self:RegisterEvent(name)
         end
         self:RegisterUnitEvent("UNIT_AURA", "player")
@@ -440,7 +589,14 @@ frame:SetScript("OnEvent", function(self, event, arg)
             end
         end
     else
+        if event == "QUEST_LOG_UPDATE" or event == "QUEST_TURNED_IN" then
+            queueScan()
+            return
+        end
+        if event == "PLAYER_ENTERING_WORLD" then scanQuests() end
+        local previousLevel = level
         record(event, arg)
+        if previousLevel ~= level and event ~= "PLAYER_ENTERING_WORLD" then queueScan() end
         if event == "PLAYER_REGEN_ENABLED" then
             C_Timer.After(0.25, function()
                 if not combat then record("PLAYER_REGEN_ENABLED") end
