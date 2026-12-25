@@ -1,6 +1,6 @@
 # Simple XP Tracker
 
-**How many more kills until the next level?** Simple XP Tracker is a movable text widget for World of Warcraft: Forever. It shows remaining XP, an estimate based on the last verified kill and a recent leveling pace.
+**How many more kills until the next level?** Simple XP Tracker is a movable text widget for World of Warcraft: Forever. It shows remaining XP, an estimate based on verified kills and a recent leveling pace.
 
 ![Simple XP Tracker in WoW Forever showing 461 kills, 427 with bonuses, 110,522 XP remaining and 12h 45m to level](docs/widget.png)
 
@@ -17,6 +17,12 @@
 **Options > AddOns > Simple XP Tracker** shows a live sample. Click a setting to cycle through its choices. Minimal keeps the original line without hover details. Standard adds recent XP per hour on hover. Detailed also shows base kill XP and the rested pool. Changing individual fields selects Custom.
 
 Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag. Restore display defaults leaves placement and recorded XP intact. Reset position moves only the widget. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
+
+## Kill estimates
+
+Under **Estimates and position**, click **Estimate** to cycle between the last verified kill (default) and the last 5, 10 or 25 kills. A tilde marks a rolling estimate. It uses the available samples immediately. Detailed hover shows the sample count. Quest rewards reduce remaining XP without entering the average.
+
+The selected window survives reloads. Its samples start fresh on reload, level-up, instance changes or window changes. Switching back to Last kill restores the saved single-kill baseline.
 
 ## Time format
 
@@ -35,7 +41,7 @@ The format is saved per character. Hours are omitted below one hour in the defau
 - **XP** is the amount left in the current level. A quest reduces this value without supplying a new kill sample.
 - **Time** uses XP gains from the last five minutes, including quests. Three gains spanning at least 30 seconds establish a pace. During downtime, the last estimate stays visible through combat, zoning and reloads. It refreshes when enough new data is available and resets on level-up.
 
-The last matched kill supplies a per-character baseline that survives reloads. Quest rewards reduce remaining XP without replacing that baseline. The estimate models Well Fed (+5%), Well-Rested (+1% per stack up to three) and the remaining rested pool. Food and sleeping bag bonuses are assumed to continue. Server rounding, other modifiers and changes in enemy level or group size can affect accuracy. Time uses recent gains across bonus changes.
+In Last kill mode, the last matched kill supplies a per-character baseline that survives reloads. Quest rewards reduce remaining XP without replacing that baseline. The estimate models Well Fed (+5%), Well-Rested (+1% per stack up to three) and the remaining rested pool. Food and sleeping bag bonuses are assumed to continue. Server rounding, other modifiers and changes in enemy level or group size can affect accuracy. Time uses recent gains across bonus changes.
 
 ## Development
 
