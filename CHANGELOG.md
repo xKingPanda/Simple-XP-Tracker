@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.3.0-beta.2
+
+- Show completed quest XP in yellow and replace the timer with Ready to Level when turn-ins cover the gap.
+- Optionally account for turn-ins in kill and time estimates independently.
+- Enable a yellow preview on Blizzard’s XP bar under Quest settings. It starts off.
+
 ## 0.3.0-beta.1
 
 - Choose the last kill or a rolling average of 5, 10 or 25 verified kills. View sample counts in Detailed hover.
