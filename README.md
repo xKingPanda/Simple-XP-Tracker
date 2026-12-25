@@ -6,7 +6,7 @@
 
 ## Installation
 
-[Download the beta](https://github.com/xKingPanda/simple-xp-tracker/releases/tag/v0.1.0-beta.1) and extract the attached SimpleXPTracker ZIP. Remove the previous `XPInsight` folder before enabling Simple XP Tracker. To keep settings with WoW closed, copy each character’s `SavedVariables/XPInsight.lua` to `SimpleXPTracker.lua` in the same directory and rename `XPInsightDB` to `SimpleXPTrackerDB` in the copy.
+[Download the beta](https://github.com/xKingPanda/simple-xp-tracker/releases) and extract the attached SimpleXPTracker ZIP. Remove the previous `XPInsight` folder before enabling Simple XP Tracker. To keep settings with WoW closed, copy each character’s `SavedVariables/XPInsight.lua` to `SimpleXPTracker.lua` in the same directory and rename `XPInsightDB` to `SimpleXPTrackerDB` in the copy.
 
 1. Copy the `SimpleXPTracker` folder into `_forever_/Interface/AddOns/`. Check that `SimpleXPTracker/SimpleXPTracker.toc` sits directly inside it.
 2. Enable Simple XP Tracker and log in on a leveling character. Look below the center of the screen.
@@ -14,7 +14,9 @@
 
 ## Display settings
 
-**Options > AddOns > Simple XP Tracker** includes time format, boosted kill visibility and position reset. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
+**Options > AddOns > Simple XP Tracker** shows a live sample. Click a setting to cycle through its choices. Minimal keeps the original line without hover details. Standard adds recent XP per hour on hover. Detailed also shows base kill XP and the rested pool. Changing individual fields selects Custom.
+
+Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag. Restore display defaults leaves placement and recorded XP intact. Reset position moves only the widget. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
 
 ## Time format
 
@@ -29,7 +31,7 @@ The format is saved per character. Hours are omitted below one hour in the defau
 
 ## Read the estimate
 
-- **Kills** assumes the same XP per enemy. With 115 XP per kill, 4,255 XP takes 37 kills and 4,256 takes 38. The alpha matches English kill messages to a player XP change within half a second. Unmatched messages leave the last valid sample intact.
+- **Kills** assumes the same XP per enemy. With 115 XP per kill, 4,255 XP takes 37 kills and 4,256 takes 38. The tracker matches English kill messages to a player XP change within half a second. Unmatched messages leave the last valid sample intact.
 - **XP** is the amount left in the current level. A quest reduces this value without supplying a new kill sample.
 - **Time** uses XP gains from the last five minutes, including quests. Three gains spanning at least 30 seconds establish a pace. During downtime, the last estimate stays visible through combat, zoning and reloads. It refreshes when enough new data is available and resets on level-up.
 
@@ -41,4 +43,4 @@ Run `lua tests/widget.lua` from the repository root. The tests simulate WoW even
 
 See the [publishing guide](docs/Publishing.md) for packaging and updates.
 
-[Milestones](https://github.com/xKingPanda/simple-xp-tracker/milestones) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
+[Roadmap](ROADMAP.md) · [Milestones](https://github.com/xKingPanda/simple-xp-tracker/milestones) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
