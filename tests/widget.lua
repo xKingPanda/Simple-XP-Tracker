@@ -286,4 +286,44 @@ assert(not moved)
 click("Lock position")
 scripts.OnDragStart(frame)
 assert(moved)
+-- Keep the average local to a level and instance. Quest XP only reduces the gap.
+local zone = "none"
+function GetInstanceInfo() return "Test", zone, 1, nil, nil, nil, nil, 71 end
+level, xp, bonus, buffs = 14, 0, nil, {}
+fire("PLAYER_ENTERING_WORLD")
+click("Estimate")
+assert(SimpleXPTrackerDB.window == 5)
+award(100, true)
+award(80, true)
+check("~121 kills")
+award(20, false)
+check("~120 kills")
+for i = 1, 4 do award(80, true) end
+check("~131 kills")
+fire("PLAYER_ENTERING_WORLD")
+check("~131 kills")
+zone = "party"
+fire("PLAYER_ENTERING_WORLD")
+noKills()
+award(100, true)
+check("~104 kills")
+level, xp = 15, 0
+fire("PLAYER_XP_UPDATE")
+noKills()
+for _, size in ipairs({10, 25}) do
+    click("Estimate")
+    assert(SimpleXPTrackerDB.window == size)
+    award(200, true)
+    for i = 1, size do award(100, true) end
+    check("~" .. math.ceil((11000 - xp) / 100) .. " kills")
+end
+controls, panel = {}, nil
+assert(loadfile("SimpleXPTracker/SimpleXPTracker.lua"))("SimpleXPTracker")
+fire("ADDON_LOADED", "SimpleXPTracker")
+fire("PLAYER_ENTERING_WORLD")
+assert(SimpleXPTrackerDB.window == 25)
+noKills()
+click("Estimate")
+assert(SimpleXPTrackerDB.window == 1)
+check("71 kills")
 print("Widget checks passed")

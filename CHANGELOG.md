@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.3.0-beta.1
+
+- Choose the last kill or a rolling average of 5, 10 or 25 verified kills. View sample counts in Detailed hover.
+
 ## 0.2.0-beta.1
 
 - Preview display presets, choose fields, scale text and shorten large XP values.
