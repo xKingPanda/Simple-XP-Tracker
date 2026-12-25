@@ -190,13 +190,58 @@ local function lineFor(left, rate, pool, bonus, seconds, rewards)
     return table.concat(parts, " |cffa6bcc8|||r ")
 end
 
+-- Each strip belongs to an XP status bar, so it follows native visibility.
+-- Leave the bottom of the bar clear for Blizzard's rested fill.
+local strips = {}
+local function drawStrip(bar, cap)
+    local strip = strips[bar]
+    if not strip then
+        if InCombatLockdown() then return end
+        strip = bar:CreateTexture(nil, "OVERLAY")
+        strip:SetColorTexture(1, .82, 0, .78)
+        strip:Hide()
+        strips[bar] = strip
+        bar:HookScript("OnSizeChanged", function()
+            if not SimpleXPTrackerDB.questBar or questXP <= 0 or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()) then return end
+            local max = UnitXPMax("player")
+            if readable(max) and max and last and last < max then drawStrip(bar, max) end
+        end)
+    end
+    strip:Hide()
+    if bar.GetOrientation and bar:GetOrientation() ~= "HORIZONTAL" then return end
+    local width, height = bar:GetSize()
+    if not readable(width) or not readable(height) or width <= 0 or height <= 0 then return end
+    local edge, direction = "TOPLEFT", 1
+    if bar.GetReverseFill and bar:GetReverseFill() then edge, direction = "TOPRIGHT", -1 end
+    strip:ClearAllPoints()
+    strip:SetPoint(edge, bar, edge, direction * width * last / cap, 0)
+    strip:SetSize(width * math.min(questXP, cap - last) / cap, height * .65)
+    strip:Show()
+end
+
+local function previewBar(cap)
+    for _, strip in pairs(strips) do strip:Hide() end
+    if not cap or not SimpleXPTrackerDB.questBar or questXP <= 0 then return end
+    local enum = StatusTrackingBarInfo and StatusTrackingBarInfo.BarsEnum
+    local manager = StatusTrackingBarManager
+    local function visit(container)
+        local xp = container and container.bars and enum and container.bars[enum.Experience]
+        local bar = xp and xp.StatusBar
+        if bar and bar.CreateTexture and bar.HookScript and bar.GetSize then drawStrip(bar, cap) end
+    end
+    visit(MainStatusTrackingBarContainer or (manager and manager.MainStatusTrackingBarContainer))
+    visit(SecondaryStatusTrackingBarContainer or (manager and manager.SecondaryStatusTrackingBarContainer))
+end
+
 local function render()
     local cap = UnitXPMax("player")
-    if not readable(cap) or not cap then return end
+    if not readable(cap) or not cap then previewBar(nil) return end
     if not last or cap <= last or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()) then
+        previewBar(nil)
         frame:Hide()
         return
     end
+    previewBar(cap)
     local line = lineFor(cap - last, perKill, rested, percent(), SimpleXPTrackerDB.etaSeconds, questXP)
     if line == "" then frame:Hide() return end
     if line ~= displayed then
@@ -476,6 +521,7 @@ local function registerOptions()
     end,function() return db.disableQuests and "Off" or "On" end)
     local show = toggle(246,-150,"Yellow XP on widget","hideQuestXP",true)
     local ready = toggle(16,-184,"Ready to Level","hideReady",true)
+    local bar = toggle(246,-184,"Blizzard XP bar","questBar")
     include(caption("Ready to Level replaces the timer when turn-ins cover the gap.", -224))
     include(caption("Subtract completed quest XP from estimates", -272))
     local kills = toggle(16,-300,"Kill count","questKills")
@@ -491,6 +537,7 @@ local function registerOptions()
     end)
     sync = function()
         switch:SetText(page == "Display" and "Quest settings >" or "< Display settings")
+        bar:SetEnabled(not db.disableQuests)
         show:SetEnabled(not db.disableQuests)
         ready:SetEnabled(not db.disableQuests and db.time ~= "off")
         kills:SetEnabled(not db.disableQuests and not db.hideKills)
