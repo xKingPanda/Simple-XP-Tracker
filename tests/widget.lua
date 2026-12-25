@@ -250,7 +250,7 @@ click("Remaining XP")
 assert(not visible)
 click("Restore display defaults")
 assert(visible)
-check("7400 XP")
+check((UnitXPMax() - xp) .. " XP")
 click("Profile")
 assert(SimpleXPTrackerDB.tip == "Detailed")
 local tip = {}
