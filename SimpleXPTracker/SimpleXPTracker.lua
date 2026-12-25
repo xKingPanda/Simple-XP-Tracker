@@ -11,7 +11,7 @@ label:SetShadowOffset(1, -1)
 
 local last, level, perKill, pending
 local rested = 0
-local displayed
+local displayed, moving, hourly
 local WINDOW, MIN_SPAN, MIN_GAINS = 300, 30, 3
 local samples, first, tail = {}, 1, 0
 local formats = {hm = "Hours and minutes", clock = "Clock", minutes = "Minutes", off = "Hidden"}
@@ -33,13 +33,13 @@ local function percent()
     return 100 + ((fed or 0) > 0 and 5 or 0) + math.min(3, bag or 0)
 end
 
-local function killText(left)
+local function killText(left, perKill, rested, bonus)
     local normal = math.ceil(left / perKill)
     local count = "|cffffd166" .. normal
-    if not SimpleXPTrackerDB.hideBonus and (percent() > 100 or rested > 0) then
+    if not SimpleXPTrackerDB.hideBonus and (bonus > 100 or rested > 0) then
         -- The rested pool covers total doubled XP, including the ordinary half.
         local extra = math.floor(math.min(rested, left) / 2)
-        local rate = math.max(1, math.floor(perKill * percent() / 100 + 0.5))
+        local rate = math.max(1, math.floor(perKill * bonus / 100 + 0.5))
         local boosted = math.ceil((left - extra) / rate)
         count = count .. " |cff66aaff(" .. boosted .. ")|r|cffffd166"
     end
@@ -69,9 +69,14 @@ local function resetPosition()
 end
 
 frame:SetScript("OnDragStart", function(self)
-    if IsShiftKeyDown() then self:StartMoving() end
+    if IsShiftKeyDown() and not SimpleXPTrackerDB.locked then
+        moving = true
+        self:StartMoving()
+    end
 end)
 frame:SetScript("OnDragStop", function(self)
+    if not moving then return end
+    moving = false
     self:StopMovingOrSizing()
     local x, y = self:GetCenter()
     local cx, cy = UIParent:GetCenter()
@@ -95,8 +100,27 @@ local function recordPace(now, xp)
     if span < MIN_SPAN or earned <= 0 then return end
     local cap = UnitXPMax("player")
     if readable(cap) and cap and cap > xp then
+        hourly = math.floor(earned * 3600 / span + 0.5)
         SimpleXPTrackerDB.etaSeconds = math.ceil((cap - xp) * span / earned)
     end
+end
+
+local function number(n)
+    if SimpleXPTrackerDB.compact and n >= 1000 then
+        local millions = n >= 999950
+        local value = string.format("%.1f", n / (millions and 1000000 or 1000))
+        return value:gsub("%.0$", "") .. (millions and "M" or "k")
+    end
+    return BreakUpLargeNumbers(n)
+end
+
+local function lineFor(left, rate, pool, bonus, seconds)
+    local db, parts = SimpleXPTrackerDB, {}
+    if rate and not db.hideKills then parts[1] = killText(left, rate, pool, bonus) end
+    if not db.hideXP then parts[#parts + 1] = "|cffffffff" .. number(left) .. " XP|r" end
+    local eta = seconds and formatTime(seconds)
+    if eta then parts[#parts + 1] = "|cffc2deea" .. eta .. "|r" end
+    return table.concat(parts, " |cffa6bcc8|||r ")
 end
 
 local function render()
@@ -106,18 +130,8 @@ local function render()
         frame:Hide()
         return
     end
-    local left = cap - last
-    local parts = {}
-    if perKill then
-        parts[1] = killText(left)
-    end
-    parts[#parts + 1] = "|cffffffff" .. BreakUpLargeNumbers(left) .. " XP|r"
-    local seconds = SimpleXPTrackerDB.etaSeconds
-    local eta = seconds and formatTime(seconds)
-    if eta then
-        parts[#parts + 1] = "|cffc2deea" .. eta .. "|r"
-    end
-    local line = table.concat(parts, " |cffa6bcc8|||r ")
+    local line = lineFor(cap - last, perKill, rested, percent(), SimpleXPTrackerDB.etaSeconds)
+    if line == "" then frame:Hide() return end
     if line ~= displayed then
         displayed = line
         label:SetText(line)
@@ -202,7 +216,7 @@ local function record(event, message)
     if reset then
         pending = nil
         if level ~= lvl or (last and xp < last) then
-            samples, first, tail = {}, 1, 0
+            samples, first, tail, hourly = {}, 1, 0, nil
         end
         if SimpleXPTrackerDB.etaLevel ~= lvl or (last and xp < last) then
             SimpleXPTrackerDB.etaSeconds = nil
@@ -237,37 +251,114 @@ local function loadPreferences()
     perKill = db.baseXP
 end
 
+local function style(font)
+    local file, size, flags = GameFontNormalSmall:GetFont()
+    font:SetFont(file, size * SimpleXPTrackerDB.size / 100, flags)
+end
+
+local function applySize()
+    if GameFontNormalSmall then style(label) end
+    frame:SetHeight(16 * SimpleXPTrackerDB.size / 100)
+    displayed = nil
+end
+
+local function hideTip(self)
+    if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end
+frame:SetScript("OnLeave", hideTip)
+frame:SetScript("OnHide", hideTip)
+frame:SetScript("OnEnter", function(self)
+    local db = SimpleXPTrackerDB
+    if not GameTooltip or db.tip == "Off" then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText("Simple XP Tracker")
+    if hourly then GameTooltip:AddDoubleLine("Last pace", number(hourly) .. " XP/hr") end
+    if db.tip == "Detailed" then
+        if perKill then GameTooltip:AddDoubleLine("Base XP per kill", tostring(perKill)) end
+        if rested > 0 then GameTooltip:AddDoubleLine("Rested XP", number(rested)) end
+    end
+    GameTooltip:AddLine(db.locked and "Position locked" or "Shift-drag to move", .8, .8, .8)
+    GameTooltip:Show()
+end)
+
 local function registerOptions()
     if not Settings or not Settings.RegisterCanvasLayoutCategory then return end
     local panel = CreateFrame("Frame")
     local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
     title:SetText("Simple XP Tracker")
-    local function button(y, action)
-        local control = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        control:SetSize(275, 26)
-        control:SetPoint("TOPLEFT", 16, y)
-        control:SetScript("OnClick", action)
-        return control
+    local db = SimpleXPTrackerDB
+    local function caption(text, y)
+        local font = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        font:SetPoint("TOPLEFT", 16, y)
+        font:SetText(text)
+        return font
     end
-    local nextMode = {hm = "clock", clock = "minutes", minutes = "off", off = "hm"}
-    local time, boost
+    caption("Preview with sample values", -52)
+    local preview = caption("", -78)
+    caption("Display", -122)
+    caption("Position and defaults", -302)
+    local rows, sync = {}
     local function refresh()
-        time:SetText("Time to level: " .. (formats[SimpleXPTrackerDB.time] or formats.hm))
-        boost:SetText("Boosted kills: " .. (SimpleXPTrackerDB.hideBonus and "Hidden" or "Shown"))
+        for _, row in ipairs(rows) do row.control:SetText(row.title .. ": " .. row.value()) end
+        if GameFontNormalSmall then style(preview) end
+        local line = lineFor(110522, 260, 16000, 105, 6300)
+        preview:SetText(line ~= "" and line or "All fields hidden")
     end
-    time = button(-58, function()
-        SimpleXPTrackerDB.time = nextMode[SimpleXPTrackerDB.time or "hm"] or "hm"
-        refresh()
-        render()
+    local function button(x, y, title, action, value)
+        local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        b:SetPoint("TOPLEFT", x, y)
+        b:SetSize(218, 26)
+        b:SetText(title)
+        if value then rows[#rows + 1] = {control=b, title=title, value=value} end
+        b:SetScript("OnClick", function()
+            action()
+            applySize()
+            sync()
+            render()
+        end)
+        return b
+    end
+    local function toggle(x, y, title, key, inverted)
+        return button(x, y, title, function() db[key] = not db[key] end, function()
+            return (not not db[key] ~= (inverted or false)) and "On" or "Off"
+        end)
+    end
+    local function preset(name)
+        db.profile = name
+        db.hideBonus, db.hideKills, db.hideXP = false, false, false
+        db.compact, db.time = false, "hm"
+        db.tip = name == "Minimal" and "Off" or name == "Detailed" and "Detailed" or "Basic"
+    end
+    local times = {hm="clock", clock="minutes", minutes="off", off="hm"}
+    local tips = {Off="Basic", Basic="Detailed", Detailed="Off"}
+    local sizes = {[80]=90,[90]=100,[100]=110,[110]=125,[125]=150,[150]=80}
+    local names = {Standard="Detailed", Detailed="Minimal", Minimal="Standard", Custom="Standard"}
+    button(246,-150,"Time",function() db.time = times[db.time] end,function() return formats[db.time] end)
+    local boost = toggle(246,-184,"Boosted kills","hideBonus",true)
+    button(16,-150,"Profile",function() preset(names[db.profile]) end,function() return db.profile end)
+    toggle(16,-184,"Kills","hideKills",true)
+    toggle(16,-218,"Remaining XP","hideXP",true)
+    toggle(246,-218,"Compact numbers","compact")
+    button(16,-252,"Tooltip",function() db.tip = tips[db.tip] end,function() return db.tip end)
+    button(246,-252,"Text size",function() db.size = sizes[db.size] end,function() return db.size .. "%" end)
+    toggle(16,-330,"Lock position","locked")
+    button(246,-330,"Reset position",resetPosition)
+    button(16,-364,"Restore display defaults",function()
+        preset("Standard")
+        db.size, db.locked = 100, false
     end)
-    boost = button(-92, function()
-        SimpleXPTrackerDB.hideBonus = not SimpleXPTrackerDB.hideBonus
+    sync = function()
+        if db.profile ~= "Custom" then
+            local tip = db.profile == "Minimal" and "Off" or db.profile == "Detailed" and "Detailed" or "Basic"
+            if db.tip ~= tip or db.hideXP or db.hideKills or db.hideBonus or db.compact or db.time ~= "hm" then
+                db.profile = "Custom"
+            end
+        end
+        boost:SetEnabled(not db.hideKills)
         refresh()
-        render()
-    end)
-    button(-138, resetPosition):SetText("Reset widget position")
-    panel:SetScript("OnShow", refresh)
+    end
+    panel:SetScript("OnShow", sync)
     local category = Settings.RegisterCanvasLayoutCategory(panel, "Simple XP Tracker")
     Settings.RegisterAddOnCategory(category)
 end
@@ -278,6 +369,11 @@ frame:SetScript("OnEvent", function(self, event, arg)
         if arg ~= addon then return end
         self:UnregisterEvent(event)
         loadPreferences()
+        local db = SimpleXPTrackerDB
+        if not ({[80]=true,[90]=true,[100]=true,[110]=true,[125]=true,[150]=true})[db.size] then db.size = 100 end
+        if db.tip ~= "Detailed" and db.tip ~= "Off" then db.tip = "Basic" end
+        if db.profile ~= "Minimal" and db.profile ~= "Detailed" and db.profile ~= "Custom" then db.profile = "Standard" end
+        applySize()
         position()
         registerOptions()
         for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
