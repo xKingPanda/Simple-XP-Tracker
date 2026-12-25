@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.0-beta.1
+
+- Preview display presets, choose fields, scale text and shorten large XP values.
+- Lock placement and inspect recent XP per hour on hover.
+
 - `/sxp reset` and `/sxp time` now accept mixed case and extra spaces.
 
 ## 0.1.0-beta.1
