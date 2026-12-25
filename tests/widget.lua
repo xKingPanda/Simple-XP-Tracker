@@ -326,4 +326,88 @@ noKills()
 click("Estimate")
 assert(SimpleXPTrackerDB.window == 1)
 check("71 kills")
+-- At 3900 / 11000, verified kills still award 100 base XP.
+click("Restore display defaults")
+local entries = {{isHeader=true}, {questID=1}, {questID=2}, {questID=1}, {questID=3}, {questID=4}}
+local reward, scans = 1100, 0
+C_QuestLog = {
+    GetNumQuestLogEntries = function() scans = scans + 1 return #entries end,
+    GetInfo = function(index) return entries[index] end,
+    IsComplete = function(id) return id ~= 2 end,
+}
+function GetQuestLogRewardXP(id)
+    if id == 3 then return nil end
+    if id == 4 then return 0 end
+    return reward
+end
+local strip, bar = {}, {width=1100}
+function bar:GetSize() return self.width, 10 end
+function bar:CreateTexture() assert(not strip.created) strip.created = true return strip end
+function bar:HookScript(event, fn) assert(event == "OnSizeChanged") self.resize = fn end
+function strip:SetColorTexture(r,g,b) assert(r == 1 and g > .8 and b == 0) end
+function strip:Hide() self.visible = false end
+function strip:Show() self.visible = true end
+function strip:ClearAllPoints() end
+function strip:SetPoint(_, parent, _, x) assert(parent == bar) self.x = x end
+function strip:SetSize(w,h) self.width, self.height = w,h end
+StatusTrackingBarInfo = {BarsEnum={Experience=4}}
+MainStatusTrackingBarContainer = {bars={[4]={StatusBar=bar}, [1]={StatusBar={}}}}
+local function updateLog()
+    fire("QUEST_LOG_UPDATE")
+    fire("QUEST_LOG_UPDATE")
+    local scan = callbacks[0.1]
+    callbacks[0.1] = nil
+    scan()
+end
+SimpleXPTrackerDB.etaSeconds = 7100
+updateLog()
+assert(scans == 1 and not strip.created)
+check("71 kills")
+check("|cffffd100(+1100)")
+check("1h 59m")
+click("Quest settings")
+click("Blizzard XP bar")
+assert(strip.visible and strip.x == 390 and strip.width == 110 and strip.height < 10)
+bar.width = 550
+bar.resize()
+assert(strip.width == 55 and strip.x == 195)
+click("Kill count")
+check("60 kills")
+check("1h 59m")
+click("Time to level")
+check("1h 40m")
+click("Kill count")
+reward = 7100
+updateLog()
+check("71 kills")
+check("|cff40ff60Ready to Level")
+assert(not text:find("c2deea"))
+reward = 9000
+updateLog()
+assert(strip.width == 355)
+click("Yellow XP on widget")
+assert(not text:find("(+",1,true) and strip.visible)
+click("Yellow XP on widget")
+click("Blizzard XP bar")
+assert(not strip.visible)
+click("Blizzard XP bar")
+click("Track quest XP")
+assert(not strip.visible and not text:find("Ready to Level"))
+click("Track quest XP")
+assert(strip.visible)
+entries = {}
+updateLog()
+assert(not strip.visible and not text:find("(+",1,true))
+entries = {{questID=1}}
+reward = 500
+updateLog()
+fire("QUEST_TURNED_IN", 1)
+entries = {}
+award(500, false)
+updateLog()
+check("66 kills")
+assert(not strip.visible and not text:find("(+",1,true))
+GetQuestLogRewardXP = nil
+updateLog()
+check("6600 XP")
 print("Widget checks passed")
