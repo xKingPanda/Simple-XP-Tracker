@@ -233,16 +233,59 @@ local function previewBar(cap)
     visit(SecondaryStatusTrackingBarContainer or (manager and manager.SecondaryStatusTrackingBarContainer))
 end
 
+local faction, showingRep, batchRep, deadTarget, blockedUntil
+local yields = {}
+local function capped()
+    return IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()
+end
+
+local function readFaction()
+    local d = C_Reputation and C_Reputation.GetWatchedFactionData and C_Reputation.GetWatchedFactionData()
+    if not readable(d) or not d then return end
+    local id, rank, value, goal = d.factionID, d.reaction, d.currentStanding, d.nextReactionThreshold
+    if not (readable(id) and readable(rank) and readable(value) and readable(goal) and readable(d.name)) then return end
+    if not id or not d.name or not rank or rank < 1 or rank > 8 or not value then return end
+    if rank < 8 and (not goal or goal <= value) then return end
+    return {id=id, name=d.name, rank=rank, value=value, left=rank < 8 and goal-value or 0}
+end
+
+local function repLine()
+    local db, parts = SimpleXPTrackerDB, {}
+    local rank = faction.rank
+    local color = FACTION_BAR_COLORS and FACTION_BAR_COLORS[rank]
+    local tint = color and string.format("|cff%02x%02x%02x",color.r*255,color.g*255,color.b*255) or "|cff66dd88"
+    if db.repName or rank == 8 then parts[1] = faction.name end
+    if rank < 8 then
+        if #yields > 0 and not db.hideRepKills then
+            local total = 0
+            for _, gain in ipairs(yields) do total = total + gain end
+            local n = math.ceil(faction.left * #yields / total)
+            parts[#parts+1] = tint .. "~" .. n .. (n == 1 and " kill" or " kills") .. "|r"
+        end
+        if not db.hideRepPoints then parts[#parts+1] = "|cffffffff" .. number(faction.left) .. " Rep|r" end
+    end
+    if rank == 8 or not db.hideStanding then
+        local goal = math.min(8, rank+1)
+        parts[#parts+1] = tint .. (_G["FACTION_STANDING_LABEL"..goal] or _G["FACTION_STANDING_LABEL_"..goal]
+            or ({"Hated","Hostile","Unfriendly","Neutral","Friendly","Honored","Revered","Exalted"})[goal]) .. "|r"
+    end
+    return #parts > 0 and table.concat(parts," |cffa6bcc8|||r ") or faction.name
+end
+
 local function render()
     local cap = UnitXPMax("player")
     if not readable(cap) or not cap then previewBar(nil) return end
-    if not last or cap <= last or (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel()) then
-        previewBar(nil)
-        frame:Hide()
-        return
+    local db = SimpleXPTrackerDB
+    local atCap = capped()
+    local xpAvailable = last and cap > last and not atCap
+    showingRep = faction and not db.disableRep and (db.repMode or (atCap and not db.noAutoRep))
+    previewBar(xpAvailable and cap or nil)
+    local line = ""
+    if showingRep then
+        line = repLine()
+    elseif xpAvailable then
+        line = lineFor(cap - last, perKill, rested, percent(), db.etaSeconds, questXP)
     end
-    previewBar(cap)
-    local line = lineFor(cap - last, perKill, rested, percent(), SimpleXPTrackerDB.etaSeconds, questXP)
     if line == "" then frame:Hide() return end
     if line ~= displayed then
         displayed = line
@@ -251,6 +294,60 @@ local function render()
     end
     frame:Show()
 end
+
+-- One gain and one kill in either order. Ignore overlapping or quest-related bursts.
+local function repEvent(gain)
+    if not faction or faction.rank == 8 or (blockedUntil and GetTime() < blockedUntil) then return end
+    if not batchRep then
+        local b = {kills=0, gains=0}
+        batchRep = b
+        C_Timer.After(1, function()
+            if batchRep ~= b then return end
+            batchRep = nil
+            if b.kills ~= 1 or b.gains ~= 1 then return end
+            yields[#yields+1] = b.amount
+            if #yields > SimpleXPTrackerDB.window then table.remove(yields,1) end
+            render()
+        end)
+    end
+    if gain then
+        batchRep.gains = batchRep.gains + 1
+        batchRep.amount = gain
+    else
+        batchRep.kills = batchRep.kills + 1
+    end
+end
+
+local function refreshFaction(reset)
+    local old = faction
+    local ok, data = pcall(readFaction)
+    faction = ok and data or nil
+    if reset or not old or not faction or old.id ~= faction.id or old.rank ~= faction.rank or faction.value < old.value then
+        yields, batchRep = {}, nil
+    elseif faction.value > old.value then
+        repEvent(faction.value-old.value)
+    end
+end
+
+local function targetHealth()
+    if not faction or not capped() or SimpleXPTrackerDB.disableRep then return end
+    local dead = UnitIsDead("target")
+    if not readable(dead) or not dead then return end
+    local guid = UnitGUID("target")
+    if not readable(guid) or not guid or guid == deadTarget then return end
+    deadTarget = guid
+    local enemy = UnitIsEnemy("player","target")
+    if readable(enemy) and enemy and not UnitIsPlayer("target") then repEvent() end
+end
+
+frame:SetScript("OnMouseUp", function(_, key)
+    local db = SimpleXPTrackerDB
+    if key == "LeftButton" and db and faction and not db.disableRep and not db.noRepClick
+        and not IsShiftKeyDown() and not moving and not capped() then
+        db.repMode = not db.repMode
+        render()
+    end
+end)
 
 local queued
 local function queueScan()
@@ -270,6 +367,7 @@ local function settle()
     if not batch then return end
     if batch.count == 1 and batch.delta > 0 and batch.amount == batch.delta and not batch.invalid then
         local ordinary = batch.amount - math.min(math.floor(batch.pool / 2), math.floor(batch.amount / 2))
+        if not capped() and not SimpleXPTrackerDB.disableRep then repEvent() end
         addKill(math.max(1, math.floor(ordinary * 100 / batch.percent + 0.5)))
     end
     render()
@@ -407,6 +505,14 @@ frame:SetScript("OnEnter", function(self)
     if not GameTooltip or db.tip == "Off" then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Simple XP Tracker")
+    if faction and not db.disableRep then
+        GameTooltip:AddLine(faction.name,1,.82,0)
+        GameTooltip:AddLine(repLine(),1,1,1)
+        if not capped() and not db.noRepClick then
+            GameTooltip:AddLine(showingRep and "Click for XP" or "Click for reputation",.8,.8,.8)
+        end
+        if showingRep then GameTooltip:Show() return end
+    end
     if questXP > 0 then
         GameTooltip:AddDoubleLine("Completed quests (" .. questCount .. ")", "+" .. number(questXP) .. " XP", 1, 1, 1, 1, .82, 0)
     end
@@ -430,7 +536,7 @@ local function registerOptions()
     title:SetText("Simple XP Tracker")
     local db = SimpleXPTrackerDB
     local page = "Display"
-    local groups = {Display={}, Quests={}}
+    local groups = {Display={}, Quests={}, Reputation={}}
     local function include(control)
         local group = groups[page]
         group[#group + 1] = control
@@ -478,6 +584,7 @@ local function registerOptions()
     end
     local function setWindow(size)
         if db.window == size then return end
+        yields, batchRep = {}, nil
         db.window = size
         clearWindow()
         if size == 1 then perKill = db.baseXP end
@@ -506,6 +613,8 @@ local function registerOptions()
         return db.window == 1 and "Last kill" or "Last " .. db.window .. " kills"
     end)
     button(16,-364,"Restore display defaults",function()
+        db.disableRep, db.repMode, db.noAutoRep, db.noRepClick = false,false,false,false
+        db.repName, db.hideRepKills, db.hideRepPoints, db.hideStanding = false,false,false,false
         setWindow(1)
         preset("Standard")
         db.size, db.locked = 100, false
@@ -527,16 +636,42 @@ local function registerOptions()
     local kills = toggle(16,-300,"Kill count","questKills")
     local time = toggle(246,-300,"Time to level","questTime")
     include(caption("These estimates assume you turn in every completed quest.", -342))
+    page = "Reputation"
+    include(caption("Follows the faction watched in Blizzard's Reputation panel.", -122))
+    button(16,-150,"Track reputation",function()
+        db.disableRep = not db.disableRep
+        refreshFaction(true)
+    end,function() return db.disableRep and "Off" or "On" end)
+    local repControls = {
+        toggle(246,-150,"Prefer reputation","repMode"),
+        toggle(16,-184,"Auto at max level","noAutoRep",true),
+        toggle(246,-184,"Click to switch","noRepClick",true),
+        toggle(16,-252,"Faction name","repName"),
+        toggle(246,-252,"Kills remaining","hideRepKills",true),
+        toggle(16,-286,"Reputation left","hideRepPoints",true),
+        toggle(246,-286,"Next standing","hideStanding",true),
+    }
+    include(caption("Visible fields", -226))
+    include(caption("Kills use the Display estimate window. At max level, target the enemy.", -334))
     page = "Display"
+    local repButton = CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
+    repButton:SetSize(120,26)
+    repButton:SetPoint("TOPLEFT",182,-12)
+    repButton:SetScript("OnClick",function()
+        page = page == "Reputation" and "Display" or "Reputation"
+        sync()
+    end)
     local switch = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
     switch:SetSize(156, 26)
     switch:SetPoint("TOPLEFT", 308, -12)
     switch:SetScript("OnClick", function()
-        page = page == "Display" and "Quests" or "Display"
+        page = page == "Quests" and "Display" or "Quests"
         sync()
     end)
     sync = function()
-        switch:SetText(page == "Display" and "Quest settings >" or "< Display settings")
+        for _, b in ipairs(repControls) do b:SetEnabled(not db.disableRep) end
+        repButton:SetText(page == "Reputation" and "Display" or "Reputation")
+        switch:SetText(page == "Quests" and "< Display settings" or "Quest settings >")
         bar:SetEnabled(not db.disableQuests)
         show:SetEnabled(not db.disableQuests)
         ready:SetEnabled(not db.disableQuests and db.time ~= "off")
@@ -573,6 +708,8 @@ frame:SetScript("OnEvent", function(self, event, arg)
             "CHAT_MSG_COMBAT_XP_GAIN", "UPDATE_EXHAUSTION", "QUEST_LOG_UPDATE", "QUEST_TURNED_IN"}) do
             self:RegisterEvent(name)
         end
+        self:RegisterEvent("UPDATE_FACTION")
+        self:RegisterUnitEvent("UNIT_HEALTH","target")
         self:RegisterUnitEvent("UNIT_AURA", "player")
         SLASH_SIMPLEXPTRACKER1 = "/sxp"
         SlashCmdList.SIMPLEXPTRACKER = function(cmd)
@@ -589,6 +726,12 @@ frame:SetScript("OnEvent", function(self, event, arg)
             end
         end
     else
+        if event == "UNIT_HEALTH" then targetHealth() return end
+        if event == "UPDATE_FACTION" then refreshFaction() render() return end
+        if event == "QUEST_TURNED_IN" then
+            batchRep, blockedUntil = nil, GetTime()+1
+        end
+        if event == "PLAYER_ENTERING_WORLD" then refreshFaction(true) end
         if event == "QUEST_LOG_UPDATE" or event == "QUEST_TURNED_IN" then
             queueScan()
             return

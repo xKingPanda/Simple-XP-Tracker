@@ -410,4 +410,58 @@ assert(not strip.visible and not text:find("(+",1,true))
 GetQuestLogRewardXP = nil
 updateLog()
 check("6600 XP")
+local watched, maxed
+C_Reputation = {GetWatchedFactionData=function() return watched end}
+function IsPlayerAtEffectiveMaxLevel() return maxed end
+function IsShiftKeyDown() return false end
+FACTION_STANDING_LABEL_7, FACTION_STANDING_LABEL_8 = "Revered", "Exalted"
+local function watch(id, value, rank)
+    watched = {factionID=id,name="Faction "..id,currentStanding=value,nextReactionThreshold=21000,reaction=rank or 6}
+    fire("UPDATE_FACTION")
+end
+local function finishRep()
+    local fn = callbacks[1]
+    callbacks[1] = nil
+    if fn then fn() end
+end
+now = now + 10
+watch(1,20000)
+check("6600 XP")
+scripts.OnMouseUp(frame,"LeftButton")
+check("1000 Rep")
+check("Revered")
+watch(1,20010)
+award(100,true)
+finishRep()
+check("~99 kills")
+watch(1,20110)
+fire("QUEST_TURNED_IN",42)
+finishRep()
+check("~89 kills")
+watch(2,20000)
+noKills()
+scripts.OnMouseUp(frame,"LeftButton")
+check("6500 XP")
+maxed = true
+fire("PLAYER_ENTERING_WORLD")
+check("1000 Rep")
+now = now + 5
+function UnitGUID() return "Creature-1" end
+function UnitIsDead() return true end
+function UnitIsEnemy() return true end
+function UnitIsPlayer() return false end
+fire("UNIT_HEALTH","target")
+fire("UNIT_HEALTH","target")
+watch(2,20020)
+finishRep()
+check("~49 kills")
+watch(2,42000,8)
+check("Exalted")
+noKills()
+watched = nil
+fire("UPDATE_FACTION")
+assert(not visible)
+maxed = false
+fire("UPDATE_FACTION")
+check("6500 XP")
 print("Widget checks passed")

@@ -18,6 +18,14 @@
 
 Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag. Restore display defaults leaves placement and recorded XP intact. Reset position moves only the widget. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
 
+## Watched reputation
+
+Select a faction for tracking in Blizzard's Reputation panel. Hover over the widget to check progress or left-click to switch between XP and reputation. Shift-drag still moves it. At maximum level the widget automatically follows the watched faction and hides when none is selected. The add-on never changes your selection.
+
+Open **Options > AddOns > Simple XP Tracker > Reputation** to change automatic switching, click behavior, preferred mode and visible fields. The estimate uses the same last-kill or rolling window as XP. Changing factions, standings or zones with a loading screen clears the sample.
+
+A kill estimate appears after a positive standing change matches a verified XP kill or, at maximum level, an observed enemy target death. Keep the enemy targeted through death. Group kills, rapid pulls, delayed gains and restricted combat data can leave the estimate unavailable or inaccurate. The count assumes the same reputation per kill continues to the next standing. Exalted ends the estimate.
+
 ## Completed quests
 
 Open **Options > AddOns > Simple XP Tracker > Quest settings**. The yellow `(+XP)` is the sum of known XP rewards for completed quests still in your log. Hover for the count. Missing rewards are skipped. The actual XP gap stays white.
