@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.4.0-beta.1
+
+- Follow Blizzard’s watched faction on hover, by left-click or automatically at maximum level.
+- Show remaining reputation, next standing and estimated kills after a matched gain. Customize fields under Reputation.
+
 ## 0.3.0-beta.2
 
 - Show completed quest XP in yellow and replace the timer with Ready to Level when turn-ins cover the gap.
