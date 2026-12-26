@@ -306,7 +306,7 @@ local function finishRun()
     run = nil
     local xp = r.crossed + last - r.xp - r.quests
     local rep = r.faction and faction and faction.id == r.faction and faction.value - r.standing or 0
-    if r.invalid or capped() then xp = 0 end
+    if r.invalid or capped() or r.rested ~= (rested > 0) then xp = 0 end
     if xp <= 0 and rep <= 0 then return false end
     local history = SimpleXPTrackerDB.clears
     table.insert(history,1,{key=r.key,name=r.name,xp=xp,rep=rep,faction=r.faction,
@@ -350,7 +350,10 @@ local function drawRuns()
     local value = not hide and not db.hideRuns and estimate()
     if not value then runLabel:Hide() return end
     runLabel:SetText("|cffdddddd"..value.."|r")
-    runLabel:SetScale(db.runScale/100)
+    if GameFontNormalSmall then
+        local file, size, flags = GameFontNormalSmall:GetFont()
+        runLabel:SetFont(file, size * db.runScale / 100, flags)
+    end
     runLabel:Show()
 end
 
@@ -427,14 +430,17 @@ local function refreshFaction(reset)
 end
 
 local function targetHealth()
-    if not capped() or SimpleXPTrackerDB.disableRep then return end
+    if not capped() or (SimpleXPTrackerDB.disableRep and SimpleXPTrackerDB.noRuns) then return end
     local dead = UnitIsDead("target")
     if not readable(dead) or not dead then return end
     local guid = UnitGUID("target")
     if not readable(guid) or not guid or guid == deadTarget then return end
     deadTarget = guid
     local enemy = UnitIsEnemy("player","target")
-    if readable(enemy) and enemy and not UnitIsPlayer("target") then outsideKill() repEvent() end
+    if readable(enemy) and enemy and not UnitIsPlayer("target") then
+        outsideKill()
+        if not SimpleXPTrackerDB.disableRep then repEvent() end
+    end
 end
 
 frame:SetScript("OnMouseUp", function(_, key)
@@ -873,7 +879,7 @@ frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, suc
     else
         if event == "BOSS_KILL" or event == "ENCOUNTER_END" or event == "LFG_COMPLETION_REWARD" then
             if run and (event == "LFG_COMPLETION_REWARD" or
-                (run.boss and readable(second) and second == run.boss and (event == "BOSS_KILL" or success == 1))) then
+                (run.boss and readable(second) and second == run.boss and (event == "BOSS_KILL" or (readable(success) and success == 1)))) then
                 local completed = run
                 run.confirmed = true
                 C_Timer.After(2,function()
