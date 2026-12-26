@@ -18,6 +18,14 @@
 
 Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag. Restore display defaults leaves placement and recorded XP intact. Reset position moves only the widget. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
 
+## Dungeon runs
+
+Enter a five-player instance with tracking enabled. A recognized final boss or dungeon completion reward records a clear. For other routes, use `/sxp finish` **inside the dungeon after the final rewards arrive**. Leaving alone discards the attempt. Joining midway or reloading inside can produce a partial sample. Avoid confirming partial runs.
+
+The centered line estimates runs to the next level or watched standing. Hover for the last reward and duration. **Dungeons** controls line size, visibility and optional quest subtraction. By default five outdoor kills hide the line. Timed options begin on the first outdoor kill.
+
+The tracker stores 12 clears per character and takes the median of up to three matching dungeon and difficulty samples. XP samples match starting rested status and exclude reported quest XP. A change of watched faction or a quest turn-in discards that run’s reputation sample. Different routes and rested pool sizes can still affect results.
+
 ## Watched reputation
 
 Select a faction for tracking in Blizzard's Reputation panel. Hover over the widget to check progress or left-click to switch between XP and reputation. Shift-drag still moves it. At maximum level the widget automatically follows the watched faction and hides when none is selected. The add-on never changes your selection.
