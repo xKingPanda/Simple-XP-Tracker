@@ -272,6 +272,88 @@ local function repLine()
     return #parts > 0 and table.concat(parts," |cffa6bcc8|||r ") or faction.name
 end
 
+-- Only a completion signal can commit a run. Leaving discards unfinished samples.
+local run, activeKey, outdoors, outdoorKills, deadline, expired
+local runLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+runLabel:SetPoint("TOP", label, "BOTTOM", 0, -2)
+runLabel:SetShadowOffset(1,-1)
+local bosses = {
+    [36]="Edwin VanCleef", [33]="Archmage Arugal", [48]="Aku'mai",
+    [90]="Mekgineer Thermaplugg", [47]="Charlga Razorflank", [129]="Amnennar the Coldbringer",
+    [70]="Archaedas", [109]="Shade of Eranikus", [230]="Emperor Dagran Thaurissan",
+    [289]="Darkmaster Gandling",
+}
+local visibility = {"5 outdoor kills","10 outdoor kills","5 minutes","10 minutes","On exit","Never"}
+local function enterZone()
+    run, activeKey, outdoors = nil, nil, false
+    if not GetInstanceInfo or SimpleXPTrackerDB.noRuns then return end
+    local name, kind, difficulty, _, _, _, _, id = GetInstanceInfo()
+    if not readable(kind) then return end
+    outdoors = kind == "none"
+    if kind ~= "party" or not readable(id) or not readable(difficulty) or not readable(name) or not name then return end
+    outdoorKills, deadline, expired = 0, nil, false
+    activeKey = tostring(id).."/"..tostring(difficulty).."/"..name
+    local cap = UnitXPMax("player")
+    if not last or not readable(cap) or not cap then return end
+    run = {key=activeKey, name=name, boss=bosses[id], start=GetTime(), xp=last, level=level,
+        cap=cap, crossed=0, quests=0, rested=rested>0, faction=faction and faction.id,
+        standing=faction and faction.value}
+end
+
+local function finishRun()
+    if not run or not last then return false end
+    local r = run
+    run = nil
+    local xp = r.crossed + last - r.xp - r.quests
+    local rep = r.faction and faction and faction.id == r.faction and faction.value - r.standing or 0
+    if r.invalid or capped() then xp = 0 end
+    if xp <= 0 and rep <= 0 then return false end
+    local history = SimpleXPTrackerDB.clears
+    table.insert(history,1,{key=r.key,name=r.name,xp=xp,rep=rep,faction=r.faction,
+        rested=r.rested,seconds=math.floor(GetTime()-r.start)})
+    if #history > 12 then table.remove(history) end
+    return true
+end
+
+local function estimate()
+    local db = SimpleXPTrackerDB
+    if db.noRuns then return end
+    local values, key, latest = {}, activeKey
+    for _, sample in ipairs(db.clears) do
+        local value = showingRep and sample.rep or sample.xp
+        local matches = showingRep and sample.faction == faction.id or
+            (not showingRep and sample.rested == (rested>0))
+        if matches and value > 0 and (not key or key == sample.key) then
+            key, latest = sample.key, latest or sample
+            values[#values+1] = value
+            if #values == 3 then break end
+        end
+    end
+    if not latest then return end
+    local cap = UnitXPMax("player")
+    if not last or not readable(cap) or not cap then return end
+    local gap = showingRep and faction.left or cap-last
+    if not showingRep and db.runQuests then gap = gap - questXP end
+    if gap <= 0 then return end
+    table.sort(values)
+    local rate = #values == 2 and (values[1]+values[2])/2 or values[math.ceil(#values/2)]
+    local n = math.ceil(gap/rate)
+    return "~"..n..(n == 1 and " Run" or " Runs"),latest,#values
+end
+
+local function drawRuns()
+    local db = SimpleXPTrackerDB
+    local mode = db.runHide
+    local hide = not activeKey and ((mode == 1 and (outdoorKills or 0)>=5) or
+        (mode == 2 and (outdoorKills or 0)>=10) or mode == 5 or
+        ((mode == 3 or mode == 4) and expired))
+    local value = not hide and not db.hideRuns and estimate()
+    if not value then runLabel:Hide() return end
+    runLabel:SetText("|cffdddddd"..value.."|r")
+    runLabel:SetScale(db.runScale/100)
+    runLabel:Show()
+end
+
 local function render()
     local cap = UnitXPMax("player")
     if not readable(cap) or not cap then previewBar(nil) return end
@@ -292,7 +374,22 @@ local function render()
         label:SetText(line)
         frame:SetWidth(label:GetStringWidth() + 6)
     end
+    drawRuns()
     frame:Show()
+end
+
+local function outsideKill()
+    local db = SimpleXPTrackerDB
+    if not outdoors or db.noRuns or not db.clears[1] then return end
+    outdoorKills = (outdoorKills or 0)+1
+    if (db.runHide == 3 or db.runHide == 4) and not deadline then
+        local token = {}
+        deadline = token
+        C_Timer.After(db.runHide == 3 and 300 or 600,function()
+            if deadline == token then expired = true render() end
+        end)
+    end
+    drawRuns()
 end
 
 -- One gain and one kill in either order. Ignore overlapping or quest-related bursts.
@@ -330,14 +427,14 @@ local function refreshFaction(reset)
 end
 
 local function targetHealth()
-    if not faction or not capped() or SimpleXPTrackerDB.disableRep then return end
+    if not capped() or SimpleXPTrackerDB.disableRep then return end
     local dead = UnitIsDead("target")
     if not readable(dead) or not dead then return end
     local guid = UnitGUID("target")
     if not readable(guid) or not guid or guid == deadTarget then return end
     deadTarget = guid
     local enemy = UnitIsEnemy("player","target")
-    if readable(enemy) and enemy and not UnitIsPlayer("target") then repEvent() end
+    if readable(enemy) and enemy and not UnitIsPlayer("target") then outsideKill() repEvent() end
 end
 
 frame:SetScript("OnMouseUp", function(_, key)
@@ -368,6 +465,7 @@ local function settle()
     if batch.count == 1 and batch.delta > 0 and batch.amount == batch.delta and not batch.invalid then
         local ordinary = batch.amount - math.min(math.floor(batch.pool / 2), math.floor(batch.amount / 2))
         if not capped() and not SimpleXPTrackerDB.disableRep then repEvent() end
+        outsideKill()
         addKill(math.max(1, math.floor(ordinary * 100 / batch.percent + 0.5)))
     end
     render()
@@ -456,6 +554,12 @@ local function record(event, message)
         SimpleXPTrackerDB.etaLevel = lvl
     end
     if pending and auraChanged then pending.invalid = true end
+    if run and event ~= "PLAYER_ENTERING_WORLD" and level ~= lvl then
+        if lvl ~= level+1 then run.invalid = true end
+        run.crossed = run.crossed + run.cap
+        local cap = UnitXPMax("player")
+        if readable(cap) and cap then run.cap = cap else run.invalid = true end
+    end
     last, level = xp, lvl
     if delta > 0 then recordPace(GetTime(), xp) end
     local chat = event == "CHAT_MSG_COMBAT_XP_GAIN"
@@ -505,6 +609,12 @@ frame:SetScript("OnEnter", function(self)
     if not GameTooltip or db.tip == "Off" then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:SetText("Simple XP Tracker")
+    local runs, sample, count = estimate()
+    if runs then
+        GameTooltip:AddDoubleLine(sample.name,runs)
+        GameTooltip:AddDoubleLine("Last clear ("..count.." sampled)",number(showingRep and sample.rep or sample.xp)..(showingRep and " Rep" or " XP"))
+        GameTooltip:AddDoubleLine("Duration",string.format("%d:%02d",math.floor(sample.seconds/60),sample.seconds%60))
+    end
     if faction and not db.disableRep then
         GameTooltip:AddLine(faction.name,1,.82,0)
         GameTooltip:AddLine(repLine(),1,1,1)
@@ -536,7 +646,7 @@ local function registerOptions()
     title:SetText("Simple XP Tracker")
     local db = SimpleXPTrackerDB
     local page = "Display"
-    local groups = {Display={}, Quests={}, Reputation={}}
+    local groups = {Display={}, Quests={}, Reputation={}, Dungeons={}}
     local function include(control)
         local group = groups[page]
         group[#group + 1] = control
@@ -615,6 +725,7 @@ local function registerOptions()
     button(16,-364,"Restore display defaults",function()
         db.disableRep, db.repMode, db.noAutoRep, db.noRepClick = false,false,false,false
         db.repName, db.hideRepKills, db.hideRepPoints, db.hideStanding = false,false,false,false
+        db.runHide, db.runScale, db.noRuns, db.hideRuns, db.runQuests = 1,90,false,false,false
         setWindow(1)
         preset("Standard")
         db.size, db.locked = 100, false
@@ -653,7 +764,29 @@ local function registerOptions()
     }
     include(caption("Visible fields", -226))
     include(caption("Kills use the Display estimate window. At max level, target the enemy.", -334))
+    page = "Dungeons"
+    include(caption("Dungeon runs", -122))
+    button(16,-150,"Track runs",function()
+        db.noRuns = not db.noRuns
+        run, activeKey = nil,nil
+    end,function() return db.noRuns and "Off" or "On" end)
+    toggle(246,-150,"Show runs line","hideRuns",true)
+    button(16,-184,"Hide",function()
+        db.runHide = db.runHide % #visibility + 1
+        outdoorKills, deadline, expired = 0,nil,false
+    end,function() return visibility[db.runHide] end)
+    button(246,-184,"Runs size",function() db.runScale = sizes[db.runScale] end,function() return db.runScale.."%" end)
+    toggle(16,-218,"Subtract quest XP","runQuests")
+    include(caption("Timers start on the first outdoor kill. Hover for the last estimate.",-264))
+    include(caption("After an unrecognized clear, use /sxp finish before leaving.",-292))
     page = "Display"
+    local dungeon = CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
+    dungeon:SetSize(100,24)
+    dungeon:SetPoint("TOPLEFT",364,-46)
+    dungeon:SetScript("OnClick",function()
+        page = page == "Dungeons" and "Display" or "Dungeons"
+        sync()
+    end)
     local repButton = CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
     repButton:SetSize(120,26)
     repButton:SetPoint("TOPLEFT",182,-12)
@@ -670,6 +803,7 @@ local function registerOptions()
     end)
     sync = function()
         for _, b in ipairs(repControls) do b:SetEnabled(not db.disableRep) end
+        dungeon:SetText(page == "Dungeons" and "Display" or "Dungeons")
         repButton:SetText(page == "Reputation" and "Display" or "Reputation")
         switch:SetText(page == "Quests" and "< Display settings" or "Quest settings >")
         bar:SetEnabled(not db.disableQuests)
@@ -692,7 +826,7 @@ local function registerOptions()
 end
 
 frame:RegisterEvent("ADDON_LOADED")
-frame:SetScript("OnEvent", function(self, event, arg)
+frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, success)
     if event == "ADDON_LOADED" then
         if arg ~= addon then return end
         self:UnregisterEvent(event)
@@ -703,7 +837,15 @@ frame:SetScript("OnEvent", function(self, event, arg)
         if db.profile ~= "Minimal" and db.profile ~= "Detailed" and db.profile ~= "Custom" then db.profile = "Standard" end
         applySize()
         position()
+        db.clears = db.clears or {}
+        db.runHide = visibility[db.runHide] and db.runHide or 1
+        db.runScale = db.runScale or 90
         registerOptions()
+        for _, name in ipairs({"BOSS_KILL","ENCOUNTER_END","LFG_COMPLETION_REWARD"}) do
+            if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(name) then
+                pcall(self.RegisterEvent,self,name)
+            end
+        end
         for _, name in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_XP_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
             "CHAT_MSG_COMBAT_XP_GAIN", "UPDATE_EXHAUSTION", "QUEST_LOG_UPDATE", "QUEST_TURNED_IN"}) do
             self:RegisterEvent(name)
@@ -719,6 +861,9 @@ frame:SetScript("OnEvent", function(self, event, arg)
                 SimpleXPTrackerDB.time = mode
                 render()
                 print("Simple XP Tracker: time format " .. mode)
+            elseif cmd == "finish" then
+                print(finishRun() and "Dungeon clear saved." or "No active run with measurable rewards.")
+                render()
             elseif cmd == "reset" then
                 resetPosition()
             else
@@ -726,12 +871,31 @@ frame:SetScript("OnEvent", function(self, event, arg)
             end
         end
     else
+        if event == "BOSS_KILL" or event == "ENCOUNTER_END" or event == "LFG_COMPLETION_REWARD" then
+            if run and (event == "LFG_COMPLETION_REWARD" or
+                (run.boss and readable(second) and second == run.boss and (event == "BOSS_KILL" or success == 1))) then
+                local completed = run
+                run.confirmed = true
+                C_Timer.After(2,function()
+                    if run == completed then finishRun() render() end
+                end)
+            end
+            return
+        end
         if event == "UNIT_HEALTH" then targetHealth() return end
-        if event == "UPDATE_FACTION" then refreshFaction() render() return end
+        if event == "UPDATE_FACTION" then refreshFaction() if run and (not faction or run.faction ~= faction.id) then run.faction = nil end render() return end
         if event == "QUEST_TURNED_IN" then
+            if run then
+                if readable(second) and type(second) == "number" then run.quests = run.quests + second else run.invalid = true end
+                run.faction = nil
+            end
             batchRep, blockedUntil = nil, GetTime()+1
         end
-        if event == "PLAYER_ENTERING_WORLD" then refreshFaction(true) end
+        if event == "PLAYER_ENTERING_WORLD" then
+            if run and run.confirmed then finishRun() end
+            run = nil
+            refreshFaction(true)
+        end
         if event == "QUEST_LOG_UPDATE" or event == "QUEST_TURNED_IN" then
             queueScan()
             return
@@ -739,6 +903,7 @@ frame:SetScript("OnEvent", function(self, event, arg)
         if event == "PLAYER_ENTERING_WORLD" then scanQuests() end
         local previousLevel = level
         record(event, arg)
+        if event == "PLAYER_ENTERING_WORLD" then enterZone() render() end
         if previousLevel ~= level and event ~= "PLAYER_ENTERING_WORLD" then queueScan() end
         if event == "PLAYER_REGEN_ENABLED" then
             C_Timer.After(0.25, function()
