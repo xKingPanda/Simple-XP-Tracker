@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Estimate dungeon runs to level or next watched standing. Configure the centered line under Dungeons. Use `/sxp finish` inside a dungeon after an unrecognized clear.
+
 ## 0.4.0-beta.1
 
 - Follow Blizzard’s watched faction on hover, by left-click or automatically at maximum level.
