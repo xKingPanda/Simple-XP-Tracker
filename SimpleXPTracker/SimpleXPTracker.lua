@@ -266,7 +266,8 @@ local function repLine()
     end
     if rank == 8 or not db.hideStanding then
         local goal = math.min(8, rank+1)
-        parts[#parts+1] = tint .. (_G["FACTION_STANDING_LABEL"..goal] or "Rank "..goal) .. "|r"
+        parts[#parts+1] = tint .. (_G["FACTION_STANDING_LABEL"..goal] or _G["FACTION_STANDING_LABEL_"..goal]
+            or ({"Hated","Hostile","Unfriendly","Neutral","Friendly","Honored","Revered","Exalted"})[goal]) .. "|r"
     end
     return #parts > 0 and table.concat(parts," |cffa6bcc8|||r ") or faction.name
 end
