@@ -2,7 +2,18 @@ local xp, level, bonus, now = 545, 10, nil, 0
 local scripts, text, visible = {}
 local frame = setmetatable({}, {__index = function() return function() end end})
 function frame:SetScript(key, f) scripts[key] = f end
-function frame:CreateFontString() return self end
+local runText
+local sub = setmetatable({}, {__index=frame})
+function sub:SetText(value) runText=value end
+function sub:Hide() runText=nil end
+function sub:Show() end
+function frame:CreateFontString(_,layer)
+    if self == frame and layer == "OVERLAY" then
+        self.fontIndex = (rawget(self,"fontIndex") or 0)+1
+        if self.fontIndex % 2 == 0 then return sub end
+    end
+    return self
+end
 function frame:SetText(s) text = s end
 function frame:GetStringWidth() return 100 end
 function frame:Show() visible = true end
@@ -464,4 +475,40 @@ assert(not visible)
 maxed = false
 fire("UPDATE_FACTION")
 check("6500 XP")
+local function zoneInto(kind)
+    function GetInstanceInfo() return "Deadmines",kind,1,nil,nil,nil,nil,36 end
+    fire("PLAYER_ENTERING_WORLD")
+end
+local function event(...) scripts.OnEvent(frame,...) end
+zoneInto("party")
+award(100,false)
+zoneInto("none")
+assert(#SimpleXPTrackerDB.clears == 0)
+zoneInto("party")
+award(1000,false)
+event("QUEST_TURNED_IN",42,200)
+event("BOSS_KILL",1,"Edwin VanCleef")
+event("ENCOUNTER_END",1,"Edwin VanCleef",1,5,1)
+callbacks[2]()
+SlashCmdList.SIMPLEXPTRACKER("finish")
+assert(#SimpleXPTrackerDB.clears == 1 and SimpleXPTrackerDB.clears[1].xp == 800)
+assert(runText:find("~7 Runs"))
+zoneInto("none")
+for i=1,4 do award(100,true) end
+assert(runText)
+award(100,true)
+assert(not runText)
+scripts.OnEnter(frame)
+assert(tip.Deadmines == "~7 Runs")
+zoneInto("party")
+level,xp = level+1, 200
+fire("PLAYER_XP_UPDATE")
+SlashCmdList.SIMPLEXPTRACKER("finish")
+assert(SimpleXPTrackerDB.clears[1].xp == 5100)
+maxed = true
+watch(2,20000)
+zoneInto("party")
+watch(2,20200)
+SlashCmdList.SIMPLEXPTRACKER("finish")
+assert(runText:find("~4 Runs"))
 print("Widget checks passed")
