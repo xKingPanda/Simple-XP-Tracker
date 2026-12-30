@@ -25,6 +25,7 @@ function CreateFrame(kind, _, parent, template)
     function obj:SetScript(key, fn) self[key] = fn end
     function obj:SetText(value) self.caption = value end
     obj.parent, obj.kind, obj.shown, obj.enabled = parent, kind, true, true
+    function obj:IsShown() return self.shown end
     function obj:SetShown(v) self.shown = v end
     function obj:SetEnabled(v) self.enabled = v end
     function obj:SetChecked(v) self.checked = v end
@@ -555,9 +556,12 @@ assert(not runText)
 scripts.OnEnter(frame)
 assert(tip.Deadmines == "~7 Runs")
 zoneInto("party")
+click("Dungeons")
+assert(control("Save clear").enabled)
 level,xp = level+1, 200
 fire("PLAYER_XP_UPDATE")
-SlashCmdList.SIMPLEXPTRACKER("finish")
+click("Save clear")
+assert(not control("Save clear").enabled)
 assert(SimpleXPTrackerDB.clears[1].xp == 5100)
 maxed = true
 watch(2,20000)

@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Recognize more dungeon clears by encounter ID and English kill XP messages, separate supported wings and keep estimates when rested XP runs out. Retry an early `/sxp finish` after rewards arrive.
+- Use fixed settings tabs, checkboxes and dropdown menus. Check dungeon status and save missed clears from Dungeons.
+- Remove position lock status and last pace from the tooltip.
 
 ## 0.5.0-beta.1
 

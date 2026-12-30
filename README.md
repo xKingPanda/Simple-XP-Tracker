@@ -14,15 +14,15 @@
 
 ## Display settings
 
-**Options > AddOns > Simple XP Tracker** shows a live sample. Click a setting to cycle through its choices. Minimal keeps the original line without hover details. Standard adds recent XP per hour on hover. Detailed also shows base kill XP and the rested pool. Changing individual fields selects Custom.
+**Options > AddOns > Simple XP Tracker** opens on **Display** with a sample that updates as you make changes. Use checkboxes to show or hide fields and menus to select values directly. Minimal turns off the tooltip. Standard shows available quest, faction and dungeon details. Detailed adds base kill XP and the rested pool. Changing individual fields selects Custom.
 
-Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag. Restore display defaults leaves placement and recorded XP intact. Reset position moves only the widget. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
+Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag. Confirm **Restore defaults** to reset all four tabs while keeping placement, recorded XP and dungeon history. Reset position moves only the widget. The blue number in parentheses estimates kills with active bonuses. The gold number excludes those bonuses.
 
 ## Dungeon runs
 
 Enter a five-player instance with tracking enabled. The tracker recognizes supported final bosses by encounter ID or English name, including English kill XP messages. A dungeon completion reward also confirms a clear. For other routes, use `/sxp finish` **inside the dungeon after the final rewards arrive**. If there are no measurable rewards yet, you can retry. Leaving alone discards the attempt. Joining midway or reloading inside can produce a partial sample. Avoid confirming partial runs.
 
-The centered line estimates runs to the next level or watched standing. Hover for the last reward and duration. **Dungeons** controls line size, visibility and optional quest subtraction. By default five outdoor kills hide the line. Timed options begin on the first outdoor kill.
+The centered line estimates runs to the next level or watched standing. Hover for the last reward and duration. **Dungeons** shows the current run or last clear. Use **Save clear** for a missed completion before leaving. This tab controls line size, visibility and optional quest subtraction. By default five outdoor kills hide the line. Timed options begin on the first outdoor kill.
 
 The tracker stores 12 clears per character and takes the median of up to three matching dungeon and difficulty samples. Recognized wings on shared maps such as Scarlet Monastery are kept separate once the final boss identifies the wing. XP excludes reported quest rewards. If rested XP runs out during a clear, the tracker removes the estimated bonus and uses the result for unrested runs. A change of watched faction or a quest turn-in discards that run’s reputation sample. Different routes and rested pool sizes can still affect results.
 
@@ -36,7 +36,7 @@ A kill estimate appears after a positive standing change matches a verified XP k
 
 ## Completed quests
 
-Open **Options > AddOns > Simple XP Tracker > Quest settings**. The yellow `(+XP)` is the sum of known XP rewards for completed quests still in your log. Hover for the count. Missing rewards are skipped. The actual XP gap stays white.
+Open **Options > AddOns > Simple XP Tracker > Quests**. The yellow `(+XP)` is the sum of known XP rewards for completed quests still in your log. Hover for the count. Missing rewards are skipped. The actual XP gap stays white.
 
 - **Ready to Level** replaces the visible timer in green when turn-ins cover the gap. Your kill count stays unchanged by default.
 - **Kill count** and **Time to level** independently subtract those rewards from estimates. They assume you turn everything in. Travel time is excluded.
@@ -45,7 +45,7 @@ Open **Options > AddOns > Simple XP Tracker > Quest settings**. The yellow `(+XP
 
 ## Kill estimates
 
-Under **Estimates and position**, click **Estimate** to cycle between the last verified kill (default) and the last 5, 10 or 25 kills. A tilde marks a rolling estimate. It uses the available samples immediately. Detailed hover shows the sample count. Quest rewards reduce remaining XP without entering the average.
+On **Display**, use **Estimate** to choose between the last verified kill (default) and the last 5, 10 or 25 kills. A tilde marks a rolling estimate. It uses the available samples immediately. Detailed hover shows the sample count. Quest rewards reduce remaining XP without entering the average.
 
 The selected window survives reloads. Its samples start fresh on reload, level-up, instance changes or window changes. Switching back to Last kill restores the saved single-kill baseline.
 
