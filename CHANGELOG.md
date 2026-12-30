@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recognize more dungeon clears by encounter ID and English kill XP messages, separate supported wings and keep estimates when rested XP runs out. Retry an early `/sxp finish` after rewards arrive.
+
 ## 0.5.0-beta.1
 
 - Estimate dungeon runs to level or next watched standing. Configure the centered line under Dungeons. Use `/sxp finish` inside a dungeon after an unrecognized clear.

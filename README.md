@@ -20,11 +20,11 @@ Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag.
 
 ## Dungeon runs
 
-Enter a five-player instance with tracking enabled. A recognized final boss or dungeon completion reward records a clear. For other routes, use `/sxp finish` **inside the dungeon after the final rewards arrive**. Leaving alone discards the attempt. Joining midway or reloading inside can produce a partial sample. Avoid confirming partial runs.
+Enter a five-player instance with tracking enabled. The tracker recognizes supported final bosses by encounter ID or English name, including English kill XP messages. A dungeon completion reward also confirms a clear. For other routes, use `/sxp finish` **inside the dungeon after the final rewards arrive**. If there are no measurable rewards yet, you can retry. Leaving alone discards the attempt. Joining midway or reloading inside can produce a partial sample. Avoid confirming partial runs.
 
 The centered line estimates runs to the next level or watched standing. Hover for the last reward and duration. **Dungeons** controls line size, visibility and optional quest subtraction. By default five outdoor kills hide the line. Timed options begin on the first outdoor kill.
 
-The tracker stores 12 clears per character and takes the median of up to three matching dungeon and difficulty samples. XP samples match starting rested status and exclude reported quest XP. A change of watched faction or a quest turn-in discards that run’s reputation sample. Different routes and rested pool sizes can still affect results.
+The tracker stores 12 clears per character and takes the median of up to three matching dungeon and difficulty samples. Recognized wings on shared maps such as Scarlet Monastery are kept separate once the final boss identifies the wing. XP excludes reported quest rewards. If rested XP runs out during a clear, the tracker removes the estimated bonus and uses the result for unrested runs. A change of watched faction or a quest turn-in discards that run’s reputation sample. Different routes and rested pool sizes can still affect results.
 
 ## Watched reputation
 

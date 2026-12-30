@@ -540,8 +540,11 @@ assert(#clears == start+2 and clears[1].xp == 400)
 bonus = 200
 dungeon(36,"Deadmines")
 bonus = nil
-award(500,false)
+award(400,false)
 event("CHAT_MSG_COMBAT_XP_GAIN","Edwin VanCleef dies, you gain 100 experience.")
+xp = xp + 100
+fire("PLAYER_XP_UPDATE")
+timer()
 assert(callbacks[2], "missing kill fallback")
 callbacks[2]()
 assert(#clears == start+3 and clears[1].xp == 400 and not clears[1].rested and runText)
@@ -557,4 +560,14 @@ event("ENCOUNTER_END",447,"Arcanist Doan",1,5,1)
 event("LFG_COMPLETION_REWARD")
 callbacks[2]()
 assert(#clears == start+5 and clears[1].key ~= armory and runText)
+-- A queued confirmation cannot commit the next attempt after a fast exit.
+dungeon(2998,"Excavation Site")
+award(200,false)
+event("BOSS_KILL",3482,nil)
+local delayed = callbacks[2]
+zoneInto("none")
+dungeon(2998,"Excavation Site")
+award(100,false)
+delayed()
+assert(#clears == start+6 and clears[1].xp == 200)
 print("Widget checks passed")

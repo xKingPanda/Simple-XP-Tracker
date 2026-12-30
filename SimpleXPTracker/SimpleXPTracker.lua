@@ -277,12 +277,50 @@ local run, activeKey, outdoors, outdoorKills, deadline, expired
 local runLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 runLabel:SetPoint("TOP", label, "BOTTOM", 0, -2)
 runLabel:SetShadowOffset(1,-1)
+-- Map ID -> final encounters. The first ID also identifies a wing on shared maps.
 local bosses = {
-    [36]="Edwin VanCleef", [33]="Archmage Arugal", [48]="Aku'mai",
-    [90]="Mekgineer Thermaplugg", [47]="Charlga Razorflank", [129]="Amnennar the Coldbringer",
-    [70]="Archaedas", [109]="Shade of Eranikus", [230]="Emperor Dagran Thaurissan",
-    [289]="Darkmaster Gandling",
+    [33]={{"Archmage Arugal",2755}},
+    [34]={{"Bazil Thredd",2760}},
+    [36]={{"Edwin VanCleef",2747}},
+    [43]={{"Mutanus the Devourer",592}},
+    [47]={{"Charlga Razorflank",2778}},
+    [48]={{"Aku'mai",2767,2891,2910}},
+    [70]={{"Archaedas",554}},
+    [90]={{"Mekgineer Thermaplugg",2772,2940}},
+    [109]={{"Shade of Eranikus",493,2959,3584}},
+    [129]={{"Amnennar the Coldbringer",2785}},
+    [189]={{"Bloodmage Thalnos",2779},{"Arcanist Doan",447},{"Herod",448},{"High Inquisitor Whitemane",450}},
+    [209]={{"Chief Ukorz Sandscalp",600}},
+    [229]={{"Overlord Wyrmthalak",275},{"General Drakkisath",3069}},
+    [230]={{"Emperor Dagran Thaurissan",2790}},
+    [289]={{"Darkmaster Gandling",2801}},
+    [329]={{"Balnazzar",478},{"Baron Rivendare",484}},
+    [349]={{"Princess Theradras",429}},
+    [429]={{"Alzzin the Wildshaper",346},{"Prince Tortheldrin",361},{"King Gordok",368}},
+    [2959]={{"Shade of the Archmage",3303}},
+    [2994]={{"Blazeroar",3409}},
+    [2998]={{"Relic Guardian",3482}},
 }
+local function finalBoss(id, name)
+    if not run or not run.bosses then return false end
+    for _, boss in ipairs(run.bosses) do
+        local found = readable(name) and name == boss[1]
+        if readable(id) and id then
+            for i=2,#boss do
+                if id == boss[i] then found = true break end
+            end
+        end
+        if found then
+            if #run.bosses > 1 and not run.wing then
+                run.wing = boss[2]
+                run.key = run.key.."/"..run.wing
+                activeKey = run.key
+            end
+            return true
+        end
+    end
+    return false
+end
 local visibility = {"5 outdoor kills","10 outdoor kills","5 minutes","10 minutes","On exit","Never"}
 local function enterZone()
     run, activeKey, outdoors = nil, nil, false
@@ -295,22 +333,27 @@ local function enterZone()
     activeKey = tostring(id).."/"..tostring(difficulty).."/"..name
     local cap = UnitXPMax("player")
     if not last or not readable(cap) or not cap then return end
-    run = {key=activeKey, name=name, boss=bosses[id], start=GetTime(), xp=last, level=level,
-        cap=cap, crossed=0, quests=0, rested=rested>0, faction=faction and faction.id,
+    run = {key=activeKey, name=name, bosses=bosses[id], start=GetTime(), xp=last, level=level,
+        cap=cap, crossed=0, quests=0, pool=rested, faction=faction and faction.id,
         standing=faction and faction.value}
 end
 
 local function finishRun()
     if not run or not last then return false end
     local r = run
-    run = nil
     local xp = r.crossed + last - r.xp - r.quests
     local rep = r.faction and faction and faction.id == r.faction and faction.value - r.standing or 0
-    if r.invalid or capped() or r.rested ~= (rested > 0) then xp = 0 end
+    if r.invalid or capped() or rested > r.pool then
+        xp = 0
+    elseif rested == 0 then
+        -- Remove the bonus half of an exhausted pool for future unrested runs.
+        xp = xp - math.floor(r.pool / 2)
+    end
     if xp <= 0 and rep <= 0 then return false end
+    run = nil
     local history = SimpleXPTrackerDB.clears
     table.insert(history,1,{key=r.key,name=r.name,xp=xp,rep=rep,faction=r.faction,
-        rested=r.rested,seconds=math.floor(GetTime()-r.start)})
+        rested=rested>0,seconds=math.floor(GetTime()-r.start)})
     if #history > 12 then table.remove(history) end
     return true
 end
@@ -832,6 +875,15 @@ local function registerOptions()
 end
 
 frame:RegisterEvent("ADDON_LOADED")
+local function confirmRun()
+    if not run or run.confirmed then return end
+    local completed = run
+    run.confirmed = true
+    C_Timer.After(2,function()
+        if run == completed then finishRun() render() end
+    end)
+end
+
 frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, success)
     if event == "ADDON_LOADED" then
         if arg ~= addon then return end
@@ -878,15 +930,15 @@ frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, suc
         end
     else
         if event == "BOSS_KILL" or event == "ENCOUNTER_END" or event == "LFG_COMPLETION_REWARD" then
-            if run and (event == "LFG_COMPLETION_REWARD" or
-                (run.boss and readable(second) and second == run.boss and (event == "BOSS_KILL" or (readable(success) and success == 1)))) then
-                local completed = run
-                run.confirmed = true
-                C_Timer.After(2,function()
-                    if run == completed then finishRun() render() end
-                end)
+            if event == "LFG_COMPLETION_REWARD" or
+                ((event == "BOSS_KILL" or (readable(success) and success == 1)) and finalBoss(arg,second)) then
+                confirmRun()
             end
             return
+        end
+        if event == "CHAT_MSG_COMBAT_XP_GAIN" and run and readable(arg) and type(arg) == "string" then
+            local killed = arg:match("^(.+) dies, you gain %d+ experience")
+            if killed and finalBoss(nil,killed) then confirmRun() end
         end
         if event == "UNIT_HEALTH" then targetHealth() return end
         if event == "UPDATE_FACTION" then refreshFaction() if run and (not faction or run.faction ~= faction.id) then run.faction = nil end render() return end
