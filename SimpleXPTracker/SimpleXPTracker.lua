@@ -11,7 +11,7 @@ label:SetShadowOffset(1, -1)
 
 local last, level, perKill, pending
 local recent, total, context = {}, 0, nil
-local nextWindow = {[1]=5, [5]=10, [10]=25, [25]=1}
+local windows = {[1]="Last kill", [5]="Last 5 kills", [10]="Last 10 kills", [25]="Last 25 kills"}
 
 local function clearWindow()
     recent, total = {}, 0
@@ -29,7 +29,7 @@ local function addKill(base)
 end
 
 local rested = 0
-local displayed, moving, hourly
+local displayed, moving
 local WINDOW, MIN_SPAN, MIN_GAINS = 300, 30, 3
 local samples, first, tail = {}, 1, 0
 local formats = {hm = "Hours and minutes", clock = "Clock", minutes = "Minutes", off = "Hidden"}
@@ -119,7 +119,6 @@ local function recordPace(now, xp)
     if span < MIN_SPAN or earned <= 0 then return end
     local cap = UnitXPMax("player")
     if readable(cap) and cap and cap > xp then
-        hourly = math.floor(earned * 3600 / span + 0.5)
         SimpleXPTrackerDB.etaSeconds = math.ceil((cap - xp) * span / earned)
     end
 end
@@ -400,7 +399,9 @@ local function drawRuns()
     runLabel:Show()
 end
 
+local updateRunStatus
 local function render()
+    if updateRunStatus then updateRunStatus() end
     local cap = UnitXPMax("player")
     if not readable(cap) or not cap then previewBar(nil) return end
     local db = SimpleXPTrackerDB
@@ -595,7 +596,7 @@ local function record(event, message)
             end
         end
         if level ~= lvl or (last and xp < last) then
-            samples, first, tail, hourly = {}, 1, 0, nil
+            samples, first, tail = {}, 1, 0
         end
         if SimpleXPTrackerDB.etaLevel ~= lvl or (last and xp < last) then
             SimpleXPTrackerDB.etaSeconds = nil
@@ -633,7 +634,7 @@ local function loadPreferences()
     if (db.etaSeconds or 0) <= 0 then db.etaSeconds = nil end
     if not formats[db.time] then db.time = "hm" end
     db.hideBonus = db.hideBonus == true
-    if not nextWindow[db.window] then db.window = 1 end
+    if not windows[db.window] then db.window = 1 end
     if db.window == 1 then perKill = db.baseXP end
 end
 
@@ -675,7 +676,6 @@ frame:SetScript("OnEnter", function(self)
     if questXP > 0 then
         GameTooltip:AddDoubleLine("Completed quests (" .. questCount .. ")", "+" .. number(questXP) .. " XP", 1, 1, 1, 1, .82, 0)
     end
-    if hourly then GameTooltip:AddDoubleLine("Last pace", number(hourly) .. " XP/hr") end
     if db.tip == "Detailed" then
         if perKill then
             local name = db.window == 1 and "Base XP per kill" or "Mean base XP (" .. #recent .. " samples)"
@@ -683,7 +683,7 @@ frame:SetScript("OnEnter", function(self)
         end
         if rested > 0 then GameTooltip:AddDoubleLine("Rested XP", number(rested)) end
     end
-    GameTooltip:AddLine(db.locked and "Position locked" or "Shift-drag to move", .8, .8, .8)
+    if not db.locked then GameTooltip:AddLine("Shift-drag to move", .8, .8, .8) end
     GameTooltip:Show()
 end)
 
@@ -694,52 +694,128 @@ local function registerOptions()
     title:SetPoint("TOPLEFT", 16, -16)
     title:SetText("Simple XP Tracker")
     local db = SimpleXPTrackerDB
-    local page = "Display"
-    local groups = {Display={}, Quests={}, Reputation={}, Dungeons={}}
-    local function include(control)
-        local group = groups[page]
-        group[#group + 1] = control
-        return control
+    local page, tabs, updates = "Display", {}, {}
+    local preview, reset, status, save, help
+    local confirm = false
+    local function labelAt(parent, text, x, y, font)
+        local label = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+        label:SetPoint("TOPLEFT", x, -y)
+        label:SetText(text)
+        return label
     end
-    local function caption(text, y)
-        local font = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-        font:SetPoint("TOPLEFT", 16, y)
-        font:SetText(text)
-        return font
+    local function fill(parent, x, y, width, height, r, g, b, a)
+        local texture = parent:CreateTexture(nil, "BACKGROUND")
+        texture:SetPoint("TOPLEFT", x, -y)
+        texture:SetSize(width, height)
+        texture:SetColorTexture(r, g, b, a)
+        return texture
     end
-    caption("Preview with sample values", -52)
-    local preview = caption("", -78)
-    include(caption("Display", -122))
-    include(caption("Estimates and position", -302))
-    local rows, sync = {}
-    local function refresh()
-        for _, row in ipairs(rows) do row.control:SetText(row.title .. ": " .. row.value()) end
-        if GameFontNormalSmall then style(preview) end
-        for name, group in pairs(groups) do
-            for _, control in ipairs(group) do control:SetShown(name == page) end
+    local function sync()
+        if db.profile ~= "Custom" then
+            local tip = db.profile == "Minimal" and "Off" or db.profile == "Detailed" and "Detailed" or "Basic"
+            if db.tip ~= tip or db.hideXP or db.hideKills or db.hideBonus or db.compact or db.time ~= "hm" then
+                db.profile = "Custom"
+            end
         end
+        for name, tab in pairs(tabs) do
+            local active = name == page
+            tab.body:SetShown(active)
+            tab.line:SetShown(active)
+            tab.text:SetTextColor(1, active and .82 or 1, active and 0 or 1)
+        end
+        for _, update in ipairs(updates) do update() end
+        help:SetText(confirm and "Reset all four tabs? Position and saved clears will stay." or "Shift-drag the unlocked widget to move it.")
+        reset:SetText(confirm and "Confirm reset" or "Restore defaults")
+        if GameFontNormalSmall then style(preview) end
         local line = lineFor(110522, 260, 16000, 105, 6300, db.disableQuests and 0 or 18400)
         preview:SetText(line ~= "" and line or "All fields hidden")
+        updateRunStatus()
     end
-    local function button(x, y, title, action, value)
-        local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-        b:SetPoint("TOPLEFT", x, y)
-        b:SetSize(218, 26)
-        include(b)
-        b:SetText(title)
-        if value then rows[#rows + 1] = {control=b, title=title, value=value} end
-        b:SetScript("OnClick", function()
-            action()
-            applySize()
-            sync()
-            render()
-        end)
-        return b
+    updateRunStatus = function()
+        if page ~= "Dungeons" or not panel:IsShown() then return end
+        save:SetEnabled(run ~= nil and not db.noRuns)
+        status:SetText(db.noRuns and "Tracking off" or run and ("Tracking " .. run.name)
+            or db.clears[1] and ("Last clear: " .. db.clears[1].name) or "No clears saved yet")
     end
-    local function toggle(x, y, title, key, inverted)
-        return button(x, y, title, function() db[key] = not db[key] end, function()
-            return (not not db[key] ~= (inverted or false)) and "On" or "Off"
+    local function change()
+        confirm = false
+        applySize()
+        render()
+        sync()
+    end
+    local function selectTab(name)
+        page, confirm = name, false
+        sync()
+    end
+    for i, name in ipairs({"Display", "Quests", "Reputation", "Dungeons"}) do
+        local tab = CreateFrame("Button", nil, panel)
+        tab:SetSize(114, 32)
+        tab:SetPoint("TOPLEFT", 16 + (i-1)*114, -44)
+        tab:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        local text = tab:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        text:SetPoint("CENTER")
+        text:SetText(name)
+        tab:SetScript("OnClick", function() selectTab(name) end)
+        local body = CreateFrame("Frame", nil, panel)
+        body:SetPoint("TOPLEFT", 16, -88)
+        body:SetSize(456, 380)
+        tabs[name] = {body=body, text=text, line=fill(tab, 0, 30, 114, 2, 1, .78, .15, 1)}
+    end
+    local body = tabs.Display.body
+    local function heading(text, y)
+        labelAt(body, text, 0, y, "GameFontNormal")
+    end
+    local function hint(text, y)
+        local note = labelAt(body, text, 0, y, "GameFontHighlightSmall")
+        note:SetTextColor(.75, .78, .82)
+    end
+    local function action(x, y, title, fn)
+        local button = CreateFrame("Button", nil, body, "UIPanelButtonTemplate")
+        button:SetPoint("TOPLEFT", x, -y)
+        button:SetSize(162, 26)
+        button:SetText(title)
+        button:SetScript("OnClick", function() if fn() ~= false then change() end end)
+        return button
+    end
+    local function bind(control, label, allowed, update)
+        updates[#updates+1] = function()
+            local enabled = not allowed or allowed()
+            control:SetEnabled(enabled)
+            local c = enabled and 1 or .55
+            label:SetTextColor(c, c, c)
+            update()
+        end
+    end
+    local function toggle(x, y, title, key, invert, allowed, after)
+        local box = CreateFrame("CheckButton", nil, body, "UICheckButtonTemplate")
+        box:SetPoint("TOPLEFT", x-4, -y)
+        box:SetSize(26, 26)
+        box:SetHitRectInsets(0, -188, 0, 0)
+        local label = labelAt(box, title, 30, 6)
+        box:SetScript("OnClick", function()
+            db[key] = not db[key]
+            if after then after() end
+            change()
         end)
+        bind(box, label, allowed, function() box:SetChecked((not not db[key]) ~= (invert or false)) end)
+    end
+    local function menu(x, y, title, key, values, names, set, allowed)
+        local dropdown = CreateFrame("DropdownButton", nil, body, "WowStyle1DropdownTemplate")
+        dropdown:SetPoint("TOPLEFT", x, -y-17)
+        dropdown:SetWidth(214)
+        local label = labelAt(dropdown, title, 0, -17)
+        if key == "profile" then dropdown:SetDefaultText("Custom") end
+        local function selected(value) return db[key] == value end
+        local function choose(value)
+            if set then set(value) else db[key] = value end
+            change()
+        end
+        dropdown:SetupMenu(function(_, root)
+            for _, value in ipairs(values) do
+                root:CreateRadio(names and names[value] or tostring(value), selected, choose, value)
+            end
+        end)
+        bind(dropdown, label, allowed, function() dropdown:GenerateMenu() end)
     end
     local function setWindow(size)
         if db.window == size then return end
@@ -754,24 +830,30 @@ local function registerOptions()
         db.compact, db.time = false, "hm"
         db.tip = name == "Minimal" and "Off" or name == "Detailed" and "Detailed" or "Basic"
     end
-    local times = {hm="clock", clock="minutes", minutes="off", off="hm"}
-    local tips = {Off="Basic", Basic="Detailed", Detailed="Off"}
-    local sizes = {[80]=90,[90]=100,[100]=110,[110]=125,[125]=150,[150]=80}
-    local names = {Standard="Detailed", Detailed="Minimal", Minimal="Standard", Custom="Standard"}
-    button(246,-150,"Time",function() db.time = times[db.time] end,function() return formats[db.time] end)
-    local boost = toggle(246,-184,"Boosted kills","hideBonus",true)
-    button(16,-150,"Profile",function() preset(names[db.profile]) end,function() return db.profile end)
-    toggle(16,-184,"Kills","hideKills",true)
-    toggle(16,-218,"Remaining XP","hideXP",true)
-    toggle(246,-218,"Compact numbers","compact")
-    button(16,-252,"Tooltip",function() db.tip = tips[db.tip] end,function() return db.tip end)
-    button(246,-252,"Text size",function() db.size = sizes[db.size] end,function() return db.size .. "%" end)
-    toggle(16,-330,"Lock position","locked")
-    button(246,-364,"Reset position",resetPosition)
-    button(246,-330,"Estimate",function() setWindow(nextWindow[db.window]) end,function()
-        return db.window == 1 and "Last kill" or "Last " .. db.window .. " kills"
-    end)
-    button(16,-364,"Restore display defaults",function()
+    local sizes = {80, 90, 100, 110, 125, 150}
+    local percent = {}
+    for _, size in ipairs(sizes) do percent[size] = size .. "%" end
+    fill(body, 0, 0, 456, 58, 0, 0, 0, .42)
+    labelAt(body, "Preview", 10, 6, "GameFontNormalSmall")
+    preview = labelAt(body, "", 10, 25)
+    preview:SetWidth(436)
+    preview:SetJustifyH("LEFT")
+    menu(0, 72, "Profile", "profile", {"Minimal", "Standard", "Detailed"}, nil, preset)
+    menu(238, 72, "Text size", "size", sizes, percent)
+    toggle(0, 126, "Kills", "hideKills", true)
+    toggle(238, 126, "Boosted kills", "hideBonus", true, function() return not db.hideKills end)
+    toggle(0, 154, "Remaining XP", "hideXP", true)
+    toggle(238, 154, "Compact numbers", "compact")
+    menu(0, 194, "Time format", "time", {"hm", "clock", "minutes", "off"}, formats)
+    menu(238, 194, "Tooltip", "tip", {"Off", "Basic", "Detailed"})
+    menu(0, 252, "Estimate", "window", {1,5,10,25},
+        windows, setWindow)
+    toggle(238, 252, "Lock position", "locked")
+    help = labelAt(body, "", 0, 308, "GameFontHighlightSmall")
+    action(0, 336, "Reset position", resetPosition)
+    reset = action(294, 336, "Restore defaults", function()
+        if not confirm then confirm = true sync() return false end
+        local resume = db.noRuns
         db.disableRep, db.repMode, db.noAutoRep, db.noRepClick = false,false,false,false
         db.repName, db.hideRepKills, db.hideRepPoints, db.hideStanding = false,false,false,false
         db.runHide, db.runScale, db.noRuns, db.hideRuns, db.runQuests = 1,90,false,false,false
@@ -781,95 +863,60 @@ local function registerOptions()
         db.disableQuests, db.hideQuestXP, db.hideReady = false, false, false
         db.questKills, db.questTime, db.questBar = false, false, false
         scanQuests()
-    end)
-    page = "Quests"
-    include(caption("Completed quests", -122))
-    button(16,-150,"Track quest XP",function()
-        db.disableQuests = not db.disableQuests
-        scanQuests()
-    end,function() return db.disableQuests and "Off" or "On" end)
-    local show = toggle(246,-150,"Yellow XP on widget","hideQuestXP",true)
-    local ready = toggle(16,-184,"Ready to Level","hideReady",true)
-    local bar = toggle(246,-184,"Blizzard XP bar","questBar")
-    include(caption("Ready to Level replaces the timer when turn-ins cover the gap.", -224))
-    include(caption("Subtract completed quest XP from estimates", -272))
-    local kills = toggle(16,-300,"Kill count","questKills")
-    local time = toggle(246,-300,"Time to level","questTime")
-    include(caption("These estimates assume you turn in every completed quest.", -342))
-    page = "Reputation"
-    include(caption("Follows the faction watched in Blizzard's Reputation panel.", -122))
-    button(16,-150,"Track reputation",function()
-        db.disableRep = not db.disableRep
         refreshFaction(true)
-    end,function() return db.disableRep and "Off" or "On" end)
-    local repControls = {
-        toggle(246,-150,"Prefer reputation","repMode"),
-        toggle(16,-184,"Auto at max level","noAutoRep",true),
-        toggle(246,-184,"Click to switch","noRepClick",true),
-        toggle(16,-252,"Faction name","repName"),
-        toggle(246,-252,"Kills remaining","hideRepKills",true),
-        toggle(16,-286,"Reputation left","hideRepPoints",true),
-        toggle(246,-286,"Next standing","hideStanding",true),
-    }
-    include(caption("Visible fields", -226))
-    include(caption("Kills use the Display estimate window. At max level, target the enemy.", -334))
-    page = "Dungeons"
-    include(caption("Dungeon runs", -122))
-    button(16,-150,"Track runs",function()
-        db.noRuns = not db.noRuns
-        run, activeKey = nil,nil
-    end,function() return db.noRuns and "Off" or "On" end)
-    toggle(246,-150,"Show runs line","hideRuns",true)
-    button(16,-184,"Hide",function()
-        db.runHide = db.runHide % #visibility + 1
+        if resume then enterZone() end
+    end)
+    body = tabs.Quests.body
+    local function quests() return not db.disableQuests end
+    local function timer() return quests() and db.time ~= "off" end
+    toggle(0, 0, "Track quest XP", "disableQuests", true, nil, scanQuests)
+    hint("Only completed quests with known XP rewards count.", 34)
+    heading("Show rewards", 80)
+    toggle(0, 104, "Yellow XP on widget", "hideQuestXP", true, quests)
+    toggle(238, 104, "Blizzard XP bar", "questBar", false, quests)
+    toggle(0, 136, "Ready to Level", "hideReady", true, timer)
+    hint("Replaces the timer when turn-ins cover the remaining XP.", 170)
+    heading("Subtract completed quest XP from estimates", 218)
+    toggle(0, 242, "Kill count", "questKills", false, function() return quests() and not db.hideKills end)
+    toggle(238, 242, "Time to level", "questTime", false, timer)
+    hint("Enable kills or a time format on Display to use these estimates.", 276)
+
+    body = tabs.Reputation.body
+    local function rep() return not db.disableRep end
+    toggle(0, 0, "Track reputation", "disableRep", true, nil, function() refreshFaction(true) end)
+    hint("Choose a watched faction in Blizzard's Reputation panel.", 34)
+    heading("Switch between XP and reputation", 80)
+    toggle(0, 104, "Prefer reputation", "repMode", false, rep)
+    toggle(238, 104, "Auto at max level", "noAutoRep", true, rep)
+    toggle(0, 136, "Click to switch", "noRepClick", true, rep)
+    heading("Visible fields", 204)
+    toggle(0, 228, "Faction name", "repName", false, rep)
+    toggle(238, 228, "Kills remaining", "hideRepKills", true, rep)
+    toggle(0, 260, "Reputation left", "hideRepPoints", true, rep)
+    toggle(238, 260, "Next standing", "hideStanding", true, rep)
+    hint("Kills use the Display estimate. At max level, target the enemy.", 304)
+
+    body = tabs.Dungeons.body
+    local function tracking() return not db.noRuns end
+    local function runsVisible() return tracking() and not db.hideRuns end
+    toggle(0, 0, "Track runs", "noRuns", true, nil, enterZone)
+    toggle(238, 0, "Show runs line", "hideRuns", true, tracking)
+    hint("Enable tracking before entering to measure a full run.", 34)
+    heading("Run estimate", 80)
+    menu(0, 108, "Hide after", "runHide", {1,2,3,4,5,6}, visibility, function(value)
+        db.runHide = value
         outdoorKills, deadline, expired = 0,nil,false
-    end,function() return visibility[db.runHide] end)
-    button(246,-184,"Runs size",function() db.runScale = sizes[db.runScale] end,function() return db.runScale.."%" end)
-    toggle(16,-218,"Subtract quest XP","runQuests")
-    include(caption("Timers start on the first outdoor kill. Hover for the last estimate.",-264))
-    include(caption("After an unrecognized clear, use /sxp finish before leaving.",-292))
-    page = "Display"
-    local dungeon = CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
-    dungeon:SetSize(100,24)
-    dungeon:SetPoint("TOPLEFT",364,-46)
-    dungeon:SetScript("OnClick",function()
-        page = page == "Dungeons" and "Display" or "Dungeons"
-        sync()
-    end)
-    local repButton = CreateFrame("Button",nil,panel,"UIPanelButtonTemplate")
-    repButton:SetSize(120,26)
-    repButton:SetPoint("TOPLEFT",182,-12)
-    repButton:SetScript("OnClick",function()
-        page = page == "Reputation" and "Display" or "Reputation"
-        sync()
-    end)
-    local switch = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    switch:SetSize(156, 26)
-    switch:SetPoint("TOPLEFT", 308, -12)
-    switch:SetScript("OnClick", function()
-        page = page == "Quests" and "Display" or "Quests"
-        sync()
-    end)
-    sync = function()
-        for _, b in ipairs(repControls) do b:SetEnabled(not db.disableRep) end
-        dungeon:SetText(page == "Dungeons" and "Display" or "Dungeons")
-        repButton:SetText(page == "Reputation" and "Display" or "Reputation")
-        switch:SetText(page == "Quests" and "< Display settings" or "Quest settings >")
-        bar:SetEnabled(not db.disableQuests)
-        show:SetEnabled(not db.disableQuests)
-        ready:SetEnabled(not db.disableQuests and db.time ~= "off")
-        kills:SetEnabled(not db.disableQuests and not db.hideKills)
-        time:SetEnabled(not db.disableQuests and db.time ~= "off")
-        if db.profile ~= "Custom" then
-            local tip = db.profile == "Minimal" and "Off" or db.profile == "Detailed" and "Detailed" or "Basic"
-            if db.tip ~= tip or db.hideXP or db.hideKills or db.hideBonus or db.compact or db.time ~= "hm" then
-                db.profile = "Custom"
-            end
-        end
-        boost:SetEnabled(not db.hideKills)
-        refresh()
-    end
-    panel:SetScript("OnShow", sync)
+    end, runsVisible)
+    menu(238, 108, "Runs size", "runScale", sizes, percent, nil, runsVisible)
+    hint("Timers start on the first outdoor kill.", 164)
+    toggle(0, 192, "Subtract quest XP", "runQuests", false, function() return tracking() and quests() end)
+    heading("Current dungeon", 246)
+    status = labelAt(body, "", 0, 272)
+    status:SetWidth(282)
+    status:SetJustifyH("LEFT")
+    save = action(294, 266, "Save clear", function() SlashCmdList.SIMPLEXPTRACKER("finish") end)
+    hint("If a clear is missed, save it after rewards arrive and before leaving.", 310)
+    panel:SetScript("OnShow", function() selectTab(page) end)
     local category = Settings.RegisterCanvasLayoutCategory(panel, "Simple XP Tracker")
     Settings.RegisterAddOnCategory(category)
 end
