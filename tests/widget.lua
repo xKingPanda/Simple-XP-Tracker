@@ -19,13 +19,53 @@ function frame:GetStringWidth() return 100 end
 function frame:Show() visible = true end
 function frame:Hide() visible = false end
 local controls, panel = {}
-function CreateFrame(kind, _, parent)
+function CreateFrame(kind, _, parent, template)
     if parent == UIParent and not panel then return frame end
     local obj = setmetatable({}, {__index = frame})
     function obj:SetScript(key, fn) self[key] = fn end
     function obj:SetText(value) self.caption = value end
-    if kind == "Button" then controls[#controls + 1] = obj end
+    obj.parent, obj.kind, obj.shown, obj.enabled = parent, kind, true, true
+    function obj:SetShown(v) self.shown = v end
+    function obj:SetEnabled(v) self.enabled = v end
+    function obj:SetChecked(v) self.checked = v end
+    function obj:CreateFontString()
+        local font = CreateFrame("FontString", nil, self)
+        self.label = font
+        return font
+    end
+    function obj:CreateTexture() return CreateFrame("Texture", nil, self) end
+    function obj:SetupMenu(fn) self.menu = fn end
+    if kind == "Button" or kind == "CheckButton" or kind == "DropdownButton" then
+        controls[#controls + 1] = obj
+    end
     return obj
+end
+local function control(title)
+    for _, b in ipairs(controls) do
+        local label = rawget(b, "label")
+        if b.caption == title or (label and label.caption == title) then
+            local parent = b
+            while parent do
+                assert(parent.shown, title .. " is hidden")
+                parent = rawget(parent, "parent")
+            end
+            return b
+        end
+    end
+    error("Missing control " .. title)
+end
+local function click(title, choice)
+    local b = control(title)
+    assert(b.enabled, title .. " is disabled")
+    if not choice then b:OnClick() return end
+    local options = {}
+    b:menu({CreateRadio = function(_, name, selected, selectValue, data)
+        options[name] = function()
+            selectValue(data)
+            assert(selected(data))
+        end
+    end})
+    assert(options[choice], choice)()
 end
 UIParent = {}
 Settings = {
@@ -177,11 +217,11 @@ for _, row in ipairs({
     check("100 |cff66aaff(" .. row[4] .. ")")
 end
 panel.OnShow()
-controls[1].OnClick()
+click("Time format", "Clock")
 assert(SimpleXPTrackerDB.time == "clock")
-controls[2].OnClick()
+click("Boosted kills")
 check("100 kills")
-controls[2].OnClick()
+click("Boosted kills")
 award(4000, false)
 check("60 |cff66aaff(50)")
 bonuses(false, 0, 0)
@@ -248,21 +288,20 @@ fire("PLAYER_ENTERING_WORLD")
 assert(SimpleXPTrackerDB.time == "hm" and not SimpleXPTrackerDB.x and not SimpleXPTrackerDB.etaSeconds)
 noKills()
 panel.OnShow()
-local function click(title)
-    for _, button in ipairs(controls) do
-        if button.caption:sub(1, #title) == title then button.OnClick() return end
-    end
-    error("Missing control " .. title)
-end
+click("Kills")
+assert(not control("Boosted kills").enabled)
+click("Kills")
 click("Compact numbers")
+assert(control("Compact numbers").checked)
 check("7.4k XP")
 assert(SimpleXPTrackerDB.profile == "Custom")
 click("Remaining XP")
 assert(not visible)
-click("Restore display defaults")
+click("Restore defaults")
+click("Confirm reset")
 assert(visible)
 check((UnitXPMax() - xp) .. " XP")
-click("Profile")
+click("Profile", "Detailed")
 assert(SimpleXPTrackerDB.tip == "Detailed")
 local tip = {}
 GameTooltip = {
@@ -270,7 +309,7 @@ GameTooltip = {
     IsOwned = function(_, owner) return tip.owner == owner end,
     SetText = function() end,
     AddDoubleLine = function(_, key, value) tip[key] = value end,
-    AddLine = function() end,
+    AddLine = function(_, key) tip[key] = true end,
     Show = function() tip.open = true end,
     Hide = function() tip.open = false end,
 }
@@ -281,10 +320,14 @@ award(10, false)
 now = now + 15
 award(10, false)
 scripts.OnEnter(frame)
-assert(tip.open and tip["Last pace"] == "2400 XP/hr")
+assert(tip.open and not tip["Last pace"] and tip["Shift-drag to move"])
+click("Lock position")
+scripts.OnEnter(frame)
+assert(not tip["Position locked"])
+click("Lock position")
 scripts.OnLeave(frame)
 assert(not tip.open)
-click("Profile")
+click("Profile", "Minimal")
 scripts.OnEnter(frame)
 assert(not tip.open)
 function IsShiftKeyDown() return true end
@@ -302,7 +345,7 @@ local zone = "none"
 function GetInstanceInfo() return "Test", zone, 1, nil, nil, nil, nil, 71 end
 level, xp, bonus, buffs = 14, 0, nil, {}
 fire("PLAYER_ENTERING_WORLD")
-click("Estimate")
+click("Estimate", "Last 5 kills")
 assert(SimpleXPTrackerDB.window == 5)
 award(100, true)
 award(80, true)
@@ -322,7 +365,7 @@ level, xp = 15, 0
 fire("PLAYER_XP_UPDATE")
 noKills()
 for _, size in ipairs({10, 25}) do
-    click("Estimate")
+    click("Estimate", "Last " .. size .. " kills")
     assert(SimpleXPTrackerDB.window == size)
     award(200, true)
     for i = 1, size do award(100, true) end
@@ -334,11 +377,12 @@ fire("ADDON_LOADED", "SimpleXPTracker")
 fire("PLAYER_ENTERING_WORLD")
 assert(SimpleXPTrackerDB.window == 25)
 noKills()
-click("Estimate")
+click("Estimate", "Last kill")
 assert(SimpleXPTrackerDB.window == 1)
 check("71 kills")
 -- At 3900 / 11000, verified kills still award 100 base XP.
-click("Restore display defaults")
+click("Restore defaults")
+click("Confirm reset")
 local entries = {{isHeader=true}, {questID=1}, {questID=2}, {questID=1}, {questID=3}, {questID=4}}
 local reward, scans = 1100, 0
 C_QuestLog = {
@@ -376,7 +420,17 @@ assert(scans == 1 and not strip.created)
 check("71 kills")
 check("|cffffd100(+1100)")
 check("1h 59m")
-click("Quest settings")
+click("Reputation")
+click("Track reputation")
+assert(not control("Faction name").enabled)
+click("Track reputation")
+click("Dungeons")
+click("Show runs line")
+assert(not control("Runs size").enabled)
+click("Show runs line")
+click("Runs size", "125%")
+assert(SimpleXPTrackerDB.runScale == 125)
+click("Quests")
 click("Blizzard XP bar")
 assert(strip.visible and strip.x == 390 and strip.width == 110 and strip.height < 10)
 bar.width = 550
