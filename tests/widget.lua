@@ -511,4 +511,63 @@ zoneInto("party")
 watch(2,20200)
 SlashCmdList.SIMPLEXPTRACKER("finish")
 assert(runText:find("~4 Runs"))
+-- No LFG signal or English encounter name. Failed encounters never confirm.
+maxed, watched, bonus, xp = false, nil, nil, 100
+fire("UPDATE_FACTION")
+local function dungeon(id,name)
+    callbacks[2] = nil
+    function GetInstanceInfo() return name,"party",1,nil,nil,nil,nil,id end
+    fire("PLAYER_ENTERING_WORLD")
+end
+local clears = SimpleXPTrackerDB.clears
+local start = #clears
+dungeon(209,"Zul'Farrak")
+award(500,false)
+event("ENCOUNTER_END",600,"Chief Ukorz Sandscalp",1,5,0)
+event("BOSS_KILL",2747,"Edwin VanCleef")
+assert(not callbacks[2])
+event("BOSS_KILL",600,"Localized name")
+assert(callbacks[2], "missing final encounter ID")
+callbacks[2]()
+assert(#clears == start+1 and clears[1].xp == 500 and runText)
+-- An early manual finish must leave the attempt available for late rewards.
+dungeon(999,"Other")
+SlashCmdList.SIMPLEXPTRACKER("finish")
+award(400,false)
+SlashCmdList.SIMPLEXPTRACKER("finish")
+assert(#clears == start+2 and clears[1].xp == 400)
+-- If rested XP runs out, use the ordinary portion for the next unboosted run.
+bonus = 200
+dungeon(36,"Deadmines")
+bonus = nil
+award(400,false)
+event("CHAT_MSG_COMBAT_XP_GAIN","Edwin VanCleef dies, you gain 100 experience.")
+xp = xp + 100
+fire("PLAYER_XP_UPDATE")
+timer()
+assert(callbacks[2], "missing kill fallback")
+callbacks[2]()
+assert(#clears == start+3 and clears[1].xp == 400 and not clears[1].rested and runText)
+-- Shared maps need separate samples per wing.
+dungeon(189,"Scarlet Monastery")
+award(100,false)
+event("BOSS_KILL",448,"Herod")
+callbacks[2]()
+local armory = clears[1].key
+dungeon(189,"Scarlet Monastery")
+award(300,false)
+event("ENCOUNTER_END",447,"Arcanist Doan",1,5,1)
+event("LFG_COMPLETION_REWARD")
+callbacks[2]()
+assert(#clears == start+5 and clears[1].key ~= armory and runText)
+-- A queued confirmation cannot commit the next attempt after a fast exit.
+dungeon(2998,"Excavation Site")
+award(200,false)
+event("BOSS_KILL",3482,nil)
+local delayed = callbacks[2]
+zoneInto("none")
+dungeon(2998,"Excavation Site")
+award(100,false)
+delayed()
+assert(#clears == start+6 and clears[1].xp == 200)
 print("Widget checks passed")
