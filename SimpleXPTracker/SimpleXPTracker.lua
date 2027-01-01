@@ -528,7 +528,9 @@ local function settle()
         local ordinary = batch.amount - math.min(math.floor(batch.pool / 2), math.floor(batch.amount / 2))
         if not capped() and not SimpleXPTrackerDB.disableRep then repEvent() end
         outsideKill()
-        addKill(math.max(1, math.floor(ordinary * 100 / batch.percent + 0.5)))
+        if not batch.uncertainPool and (not batch.spent or batch.spent == math.min(batch.amount, batch.pool)) then
+            addKill(math.max(1, math.floor(ordinary * 100 / batch.percent + 0.5)))
+        end
     end
     render()
 end
@@ -552,6 +554,7 @@ local function collectGain(chat, message, delta, previousPool, invalid)
 end
 
 local combat = false
+local earlyPool
 
 local function refreshBonuses()
     local food, sleep = stacks("Well Fed"), stacks("Well-Rested")
@@ -589,7 +592,8 @@ local function record(event, message)
     local reset = not last or level ~= lvl or xp < last or event == "PLAYER_ENTERING_WORLD"
     local delta = reset and 0 or xp - last
     local previousPool = rested
-    if readable(bonus) and (not locked or bonus ~= nil) then
+    local poolKnown = readable(bonus) and (not locked or bonus ~= nil)
+    if poolKnown then
         rested = math.max(0, bonus or 0)
     end
     local changed = auraChanged or previousPool ~= rested
@@ -625,8 +629,19 @@ local function record(event, message)
     last, level = xp, lvl
     if delta > 0 then recordPace(GetTime(), xp) end
     local chat = event == "CHAT_MSG_COMBAT_XP_GAIN"
+    if reset or rested > previousPool then earlyPool = nil end
     if chat or delta > 0 then
+        local spent
+        if earlyPool and GetTime() - earlyPool.time <= 0.5 then
+            spent = earlyPool.pool - previousPool
+            previousPool = earlyPool.pool
+        end
+        earlyPool = nil
         collectGain(chat, message, delta, previousPool, auraChanged or reset)
+        if spent then pending.spent = spent end
+        if not poolKnown and previousPool > 0 then pending.uncertainPool = true end
+    elseif not reset and not pending and event == "UPDATE_EXHAUSTION" and previousPool > rested then
+        earlyPool = {pool = previousPool, time = GetTime()}
     end
     if not pending and (reset or changed or event == "PLAYER_REGEN_ENABLED") then
         render()
