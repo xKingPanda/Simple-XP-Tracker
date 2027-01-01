@@ -691,4 +691,33 @@ scripts.OnEnter(frame)
 assert(not visible)
 UnitXPMax = readCap
 maxed = false
+level, xp, bonus = level+1, 0, 200
+zoneInto("none")
+bonus = 60
+fire("UPDATE_EXHAUSTION")
+award(140, true)
+assert(SimpleXPTrackerDB.baseXP == 70, "early partial pool drop")
+bonus = nil
+fire("UPDATE_EXHAUSTION")
+award(130, true)
+assert(SimpleXPTrackerDB.baseXP == 100, "rested pool dropped before kill")
+check("108 kills")
+bonuses(false, 0, 200)
+locked, bonus = true, nil
+fire("PLAYER_REGEN_DISABLED")
+award(200, true)
+award(100, true)
+assert(SimpleXPTrackerDB.baseXP == 100, "hidden rested pool reused")
+locked = false
+fire("PLAYER_REGEN_ENABLED")
+timer()
+check("105 kills")
+award(125, true)
+assert(SimpleXPTrackerDB.baseXP == 125)
+bonuses(false, 0, 100)
+bonus = nil
+fire("UPDATE_EXHAUSTION")
+now = now + 1
+award(150, true)
+assert(SimpleXPTrackerDB.baseXP == 150, "old exhaustion applied to a later kill")
 print("Widget checks passed")
