@@ -633,6 +633,8 @@ award(300,false)
 event("BOSS_KILL",2747,nil)
 callbacks[2]()
 local count = #clears
+event("QUEST_TURNED_IN",42,125)
+award(125,false)
 event("LFG_COMPLETION_REWARD")
 award(500,false)
 zoneInto("none")
@@ -650,6 +652,11 @@ award(250,false)
 callbacks[2]()
 assert(clears[1].xp == 250, "retry empty reward")
 local before = clears[1]
+now = now + 11
+event("LFG_COMPLETION_REWARD")
+award(100,false)
+zoneInto("none")
+assert(clears[1] == before, "expired signal replaced the previous clear")
 dungeon(36,"Deadmines")
 award(300,false)
 event("PLAYER_ENTERING_WORLD",false,true)
@@ -671,10 +678,10 @@ assert(not control("Save clear").enabled, "stale entry XP")
 local readCap = UnitXPMax
 function UnitXPMax() return nil end
 maxed = true
-watch(2,20500)
+watch(3,20500)
 check("500 Rep")
 dungeon(36,"Deadmines")
-watch(2,20600)
+watch(3,20600)
 event("LFG_COMPLETION_REWARD")
 callbacks[2]()
 assert(runText:find("~4 Runs"))
@@ -683,4 +690,5 @@ fire("UPDATE_FACTION")
 scripts.OnEnter(frame)
 assert(not visible)
 UnitXPMax = readCap
+maxed = false
 print("Widget checks passed")

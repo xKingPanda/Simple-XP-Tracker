@@ -321,8 +321,10 @@ local function finalBoss(id, name)
     return false
 end
 local visibility = {"5 outdoor kills","10 outdoor kills","5 minutes","10 minutes","On exit","Never"}
-local function enterZone()
-    run, activeKey, outdoors = nil, nil, false
+local recentClear
+local REWARD_WINDOW = 10
+local function enterZone(start)
+    run, recentClear, activeKey, outdoors = nil, nil, nil, false
     if not GetInstanceInfo or SimpleXPTrackerDB.noRuns then return end
     local name, kind, difficulty, _, _, _, _, id = GetInstanceInfo()
     if not readable(kind) then return end
@@ -331,16 +333,18 @@ local function enterZone()
     outdoorKills, deadline, expired = 0, nil, false
     activeKey = tostring(id).."/"..tostring(difficulty).."/"..name
     local cap = UnitXPMax("player")
-    if not last or not readable(cap) or not cap then return end
-    run = {key=activeKey, name=name, bosses=bosses[id], start=GetTime(), xp=last, level=level,
-        cap=cap, crossed=0, quests=0, pool=rested, faction=faction and faction.id,
+    if not start then return end
+    local repOnly = capped()
+    if not repOnly and (not last or not readable(cap) or not cap) then return end
+    run = {invalid=repOnly,key=activeKey, name=name, bosses=bosses[id], start=GetTime(), xp=last, level=level,
+        cap=repOnly and 0 or cap, crossed=0, quests=0, pool=rested, faction=faction and faction.id,
         standing=faction and faction.value}
 end
 
 local function finishRun()
-    if not run or not last then return false end
+    if not run then return false end
     local r = run
-    local xp = r.crossed + last - r.xp - r.quests
+    local xp = not r.invalid and (r.crossed + last - r.xp - r.quests) or 0
     local rep = r.faction and faction and faction.id == r.faction and faction.value - r.standing or 0
     if r.invalid or capped() or rested > r.pool then
         xp = 0
@@ -351,9 +355,18 @@ local function finishRun()
     if xp <= 0 and rep <= 0 then return false end
     run = nil
     local history = SimpleXPTrackerDB.clears
-    table.insert(history,1,{key=r.key,name=r.name,xp=xp,rep=rep,faction=r.faction,
-        rested=rested>0,seconds=math.floor(GetTime()-r.start)})
-    if #history > 12 then table.remove(history) end
+    local sample = {key=r.key,name=r.name,xp=math.max(0,xp),rep=math.max(0,rep),faction=r.faction,
+        rested=rested>0,seconds=math.floor(GetTime()-r.start)}
+    if r.saved then
+        history[1] = sample
+    else
+        table.insert(history,1,sample)
+        if #history > 12 then table.remove(history) end
+        if r.confirmed and not r.lfg then
+            r.saved = GetTime()
+            recentClear = r
+        end
+    end
     return true
 end
 
@@ -373,7 +386,7 @@ local function estimate()
     end
     if not latest then return end
     local cap = UnitXPMax("player")
-    if not last or not readable(cap) or not cap then return end
+    if not showingRep and (not last or not readable(cap) or not cap) then return end
     local gap = showingRep and faction.left or cap-last
     if not showingRep and db.runQuests then gap = gap - questXP end
     if gap <= 0 then return end
@@ -403,10 +416,9 @@ local updateRunStatus
 local function render()
     if updateRunStatus then updateRunStatus() end
     local cap = UnitXPMax("player")
-    if not readable(cap) or not cap then previewBar(nil) return end
     local db = SimpleXPTrackerDB
     local atCap = capped()
-    local xpAvailable = last and cap > last and not atCap
+    local xpAvailable = last and readable(cap) and cap and cap > last and not atCap
     showingRep = faction and not db.disableRep and (db.repMode or (atCap and not db.noAutoRep))
     previewBar(xpAvailable and cap or nil)
     local line = ""
@@ -604,7 +616,7 @@ local function record(event, message)
         SimpleXPTrackerDB.etaLevel = lvl
     end
     if pending and auraChanged then pending.invalid = true end
-    if run and event ~= "PLAYER_ENTERING_WORLD" and level ~= lvl then
+    if run and not run.invalid and level ~= lvl then
         if lvl ~= level+1 then run.invalid = true end
         run.crossed = run.crossed + run.cap
         local cap = UnitXPMax("player")
@@ -619,6 +631,7 @@ local function record(event, message)
     if not pending and (reset or changed or event == "PLAYER_REGEN_ENABLED") then
         render()
     end
+    return true
 end
 
 local function loadPreferences()
@@ -922,12 +935,22 @@ local function registerOptions()
 end
 
 frame:RegisterEvent("ADDON_LOADED")
-local function confirmRun()
-    if not run or run.confirmed then return end
+local function confirmRun(lfg)
+    if lfg and recentClear and GetTime() - recentClear.saved <= REWARD_WINDOW then
+        run, recentClear = recentClear, nil
+        run.confirmed = nil
+    end
+    if not run then return end
+    if lfg then run.lfg = true end
+    if run.queued then return end
+    if run.confirmed and GetTime() - run.confirmed > REWARD_WINDOW then return end
     local completed = run
-    run.confirmed = true
+    run.confirmed, run.queued = run.confirmed or GetTime(), true
     C_Timer.After(2,function()
-        if run == completed then finishRun() render() end
+        if run ~= completed then return end
+        run.queued = false
+        finishRun()
+        render()
     end)
 end
 
@@ -979,7 +1002,7 @@ frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, suc
         if event == "BOSS_KILL" or event == "ENCOUNTER_END" or event == "LFG_COMPLETION_REWARD" then
             if event == "LFG_COMPLETION_REWARD" or
                 ((event == "BOSS_KILL" or (readable(success) and success == 1)) and finalBoss(arg,second)) then
-                confirmRun()
+                confirmRun(event == "LFG_COMPLETION_REWARD")
             end
             return
         end
@@ -988,17 +1011,27 @@ frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, suc
             if killed and finalBoss(nil,killed) then confirmRun() end
         end
         if event == "UNIT_HEALTH" then targetHealth() return end
-        if event == "UPDATE_FACTION" then refreshFaction() if run and (not faction or run.faction ~= faction.id) then run.faction = nil end render() return end
+        if event == "UPDATE_FACTION" then
+            refreshFaction()
+            local attempt = run or recentClear
+            if attempt and (not faction or attempt.faction ~= faction.id) then attempt.faction = nil end
+            if run and run.confirmed then confirmRun() end
+            render()
+            return
+        end
         if event == "QUEST_TURNED_IN" then
-            if run then
-                if readable(second) and type(second) == "number" then run.quests = run.quests + second else run.invalid = true end
-                run.faction = nil
+            local attempt = run or recentClear
+            if attempt then
+                if readable(second) and type(second) == "number" then
+                    attempt.quests = attempt.quests + second
+                else
+                    attempt.invalid = true
+                end
+                attempt.faction = nil
             end
             batchRep, blockedUntil = nil, GetTime()+1
         end
         if event == "PLAYER_ENTERING_WORLD" then
-            if run and run.confirmed then finishRun() end
-            run = nil
             refreshFaction(true)
         end
         if event == "QUEST_LOG_UPDATE" or event == "QUEST_TURNED_IN" then
@@ -1007,8 +1040,14 @@ frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, suc
         end
         if event == "PLAYER_ENTERING_WORLD" then scanQuests() end
         local previousLevel = level
-        record(event, arg)
-        if event == "PLAYER_ENTERING_WORLD" then enterZone() render() end
+        local fresh = record(event, arg)
+        if event == "PLAYER_ENTERING_WORLD" then
+            if run and run.confirmed and (run.queued or GetTime() - run.confirmed <= REWARD_WINDOW) then finishRun() end
+            enterZone(not arg and not second and (fresh or capped()))
+            render()
+        elseif event == "PLAYER_XP_UPDATE" and run and run.confirmed then
+            confirmRun()
+        end
         if previousLevel ~= level and event ~= "PLAYER_ENTERING_WORLD" then queueScan() end
         if event == "PLAYER_REGEN_ENABLED" then
             C_Timer.After(0.25, function()
