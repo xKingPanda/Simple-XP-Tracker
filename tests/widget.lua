@@ -628,4 +628,59 @@ dungeon(2998,"Excavation Site")
 award(100,false)
 delayed()
 assert(#clears == start+6 and clears[1].xp == 200)
+dungeon(36,"Deadmines")
+award(300,false)
+event("BOSS_KILL",2747,nil)
+callbacks[2]()
+local count = #clears
+event("LFG_COMPLETION_REWARD")
+award(500,false)
+zoneInto("none")
+assert(#clears == count and clears[1].xp == 800, "late completion XP")
+dungeon(36,"Deadmines")
+award(300,false)
+event("BOSS_KILL",2747,nil)
+xp = xp + 500
+zoneInto("none")
+assert(clears[1].xp == 800, "reward before XP notification")
+dungeon(36,"Deadmines")
+event("BOSS_KILL",2747,nil)
+callbacks[2]()
+award(250,false)
+callbacks[2]()
+assert(clears[1].xp == 250, "retry empty reward")
+local before = clears[1]
+dungeon(36,"Deadmines")
+award(300,false)
+event("PLAYER_ENTERING_WORLD",false,true)
+award(100,false)
+event("BOSS_KILL",2747,nil)
+assert(not callbacks[2] and clears[1] == before, "reload started a partial run")
+dungeon(36,"Deadmines")
+click("Track runs")
+click("Track runs")
+assert(not control("Save clear").enabled)
+zoneInto("none")
+xp = xp + 700
+local readXP = UnitXP
+function UnitXP() return nil end
+dungeon(36,"Deadmines")
+UnitXP = readXP
+award(300,false)
+assert(not control("Save clear").enabled, "stale entry XP")
+local readCap = UnitXPMax
+function UnitXPMax() return nil end
+maxed = true
+watch(2,20500)
+check("500 Rep")
+dungeon(36,"Deadmines")
+watch(2,20600)
+event("LFG_COMPLETION_REWARD")
+callbacks[2]()
+assert(runText:find("~4 Runs"))
+watched = nil
+fire("UPDATE_FACTION")
+scripts.OnEnter(frame)
+assert(not visible)
+UnitXPMax = readCap
 print("Widget checks passed")
