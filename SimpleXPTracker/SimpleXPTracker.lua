@@ -321,10 +321,10 @@ local function finalBoss(id, name)
     return false
 end
 local visibility = {"5 outdoor kills","10 outdoor kills","5 minutes","10 minutes","On exit","Never"}
-local recentClear
+local recentClear, missedEntry
 local REWARD_WINDOW = 10
 local function enterZone(start)
-    run, recentClear, activeKey, outdoors = nil, nil, nil, false
+    run, recentClear, activeKey, outdoors, missedEntry = nil, nil, nil, false, false
     if not GetInstanceInfo or SimpleXPTrackerDB.noRuns then return end
     local name, kind, difficulty, _, _, _, _, id = GetInstanceInfo()
     if not readable(kind) then return end
@@ -333,10 +333,12 @@ local function enterZone(start)
     outdoorKills, deadline, expired = 0, nil, false
     activeKey = tostring(id).."/"..tostring(difficulty).."/"..name
     local cap = UnitXPMax("player")
+    missedEntry = true
     if not start then return end
     local repOnly = capped()
     if not repOnly and (not last or not readable(cap) or not cap) then return end
-    run = {invalid=repOnly,key=activeKey, name=name, bosses=bosses[id], start=GetTime(), xp=last, level=level,
+    missedEntry = false
+    run = {invalid=repOnly, key=activeKey, name=name, bosses=bosses[id], start=GetTime(), xp=last, level=level,
         cap=repOnly and 0 or cap, crossed=0, quests=0, pool=rested, faction=faction and faction.id,
         standing=faction and faction.value}
 end
@@ -622,11 +624,12 @@ local function record(event, message)
         SimpleXPTrackerDB.etaLevel = lvl
     end
     if pending and auraChanged then pending.invalid = true end
-    if run and not run.invalid and level ~= lvl then
-        if lvl ~= level+1 then run.invalid = true end
-        run.crossed = run.crossed + run.cap
+    local attempt = run or recentClear
+    if attempt and not attempt.invalid and level ~= lvl then
+        if lvl ~= level+1 then attempt.invalid = true end
+        attempt.crossed = attempt.crossed + attempt.cap
         local cap = UnitXPMax("player")
-        if readable(cap) and cap then run.cap = cap else run.invalid = true end
+        if readable(cap) and cap then attempt.cap = cap else attempt.invalid = true end
     end
     last, level = xp, lvl
     if delta > 0 then recordPace(GetTime(), xp) end
@@ -784,6 +787,7 @@ local function registerOptions()
         if page ~= "Dungeons" or not panel:IsShown() then return end
         save:SetEnabled(run ~= nil and not db.noRuns)
         status:SetText(db.noRuns and "Tracking off" or run and ("Tracking " .. run.name)
+            or missedEntry and "Waiting for next dungeon"
             or db.clears[1] and ("Last clear: " .. db.clears[1].name) or "No clears saved yet")
     end
     local function change()
