@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.6.0-beta.1
+
+- Count delayed dungeon completion rewards once, including rewards that arrive during a level-up or just before zoning out. Skip partial starts after logging in, reloading or enabling tracking inside a dungeon.
+- Keep the last reliable kill estimate when combat hides rested XP. Account for rested changes that arrive before the kill message.
+- Keep watched reputation and run estimates working at maximum level when the XP limit is unavailable.
+- Refresh open settings after slash commands and widget clicks. Ignore damaged dungeon entries while keeping valid clears and character settings.
+
+- Recognize more dungeon clears by encounter ID and English kill XP messages, separate supported wings and keep estimates when rested XP runs out. Retry an early `/sxp finish` after rewards arrive.
+- Use fixed settings tabs, checkboxes and dropdown menus. Check dungeon status and save missed clears from Dungeons.
+- Remove position lock status and last pace from the tooltip.
 
 ## 0.5.0-beta.1
 

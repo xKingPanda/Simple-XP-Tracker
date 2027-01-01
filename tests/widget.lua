@@ -19,13 +19,54 @@ function frame:GetStringWidth() return 100 end
 function frame:Show() visible = true end
 function frame:Hide() visible = false end
 local controls, panel = {}
-function CreateFrame(kind, _, parent)
+function CreateFrame(kind, _, parent, template)
     if parent == UIParent and not panel then return frame end
     local obj = setmetatable({}, {__index = frame})
     function obj:SetScript(key, fn) self[key] = fn end
     function obj:SetText(value) self.caption = value end
-    if kind == "Button" then controls[#controls + 1] = obj end
+    obj.parent, obj.kind, obj.shown, obj.enabled = parent, kind, true, true
+    function obj:IsShown() return self.shown end
+    function obj:SetShown(v) self.shown = v end
+    function obj:SetEnabled(v) self.enabled = v end
+    function obj:SetChecked(v) self.checked = v end
+    function obj:CreateFontString()
+        local font = CreateFrame("FontString", nil, self)
+        self.label = font
+        return font
+    end
+    function obj:CreateTexture() return CreateFrame("Texture", nil, self) end
+    function obj:SetupMenu(fn) self.menu = fn end
+    if kind == "Button" or kind == "CheckButton" or kind == "DropdownButton" then
+        controls[#controls + 1] = obj
+    end
     return obj
+end
+local function control(title)
+    for _, b in ipairs(controls) do
+        local label = rawget(b, "label")
+        if b.caption == title or (label and label.caption == title) then
+            local parent = b
+            while parent do
+                assert(parent.shown, title .. " is hidden")
+                parent = rawget(parent, "parent")
+            end
+            return b
+        end
+    end
+    error("Missing control " .. title)
+end
+local function click(title, choice)
+    local b = control(title)
+    assert(b.enabled, title .. " is disabled")
+    if not choice then b:OnClick() return end
+    local options = {}
+    b:menu({CreateRadio = function(_, name, selected, selectValue, data)
+        options[name] = function()
+            selectValue(data)
+            assert(selected(data))
+        end
+    end})
+    assert(options[choice], choice)()
 end
 UIParent = {}
 Settings = {
@@ -177,11 +218,11 @@ for _, row in ipairs({
     check("100 |cff66aaff(" .. row[4] .. ")")
 end
 panel.OnShow()
-controls[1].OnClick()
+click("Time format", "Clock")
 assert(SimpleXPTrackerDB.time == "clock")
-controls[2].OnClick()
+click("Boosted kills")
 check("100 kills")
-controls[2].OnClick()
+click("Boosted kills")
 award(4000, false)
 check("60 |cff66aaff(50)")
 bonuses(false, 0, 0)
@@ -248,21 +289,26 @@ fire("PLAYER_ENTERING_WORLD")
 assert(SimpleXPTrackerDB.time == "hm" and not SimpleXPTrackerDB.x and not SimpleXPTrackerDB.etaSeconds)
 noKills()
 panel.OnShow()
-local function click(title)
-    for _, button in ipairs(controls) do
-        if button.caption:sub(1, #title) == title then button.OnClick() return end
-    end
-    error("Missing control " .. title)
-end
+click("Quests")
+SlashCmdList.SIMPLEXPTRACKER("time off")
+assert(not control("Ready to Level").enabled and not control("Time to level").enabled)
+SlashCmdList.SIMPLEXPTRACKER("time hm")
+assert(control("Ready to Level").enabled and control("Time to level").enabled)
+click("Display")
+click("Kills")
+assert(not control("Boosted kills").enabled)
+click("Kills")
 click("Compact numbers")
+assert(control("Compact numbers").checked)
 check("7.4k XP")
 assert(SimpleXPTrackerDB.profile == "Custom")
 click("Remaining XP")
 assert(not visible)
-click("Restore display defaults")
+click("Restore defaults")
+click("Confirm reset")
 assert(visible)
 check((UnitXPMax() - xp) .. " XP")
-click("Profile")
+click("Profile", "Detailed")
 assert(SimpleXPTrackerDB.tip == "Detailed")
 local tip = {}
 GameTooltip = {
@@ -270,7 +316,7 @@ GameTooltip = {
     IsOwned = function(_, owner) return tip.owner == owner end,
     SetText = function() end,
     AddDoubleLine = function(_, key, value) tip[key] = value end,
-    AddLine = function() end,
+    AddLine = function(_, key) tip[key] = true end,
     Show = function() tip.open = true end,
     Hide = function() tip.open = false end,
 }
@@ -281,10 +327,14 @@ award(10, false)
 now = now + 15
 award(10, false)
 scripts.OnEnter(frame)
-assert(tip.open and tip["Last pace"] == "2400 XP/hr")
+assert(tip.open and not tip["Last pace"] and tip["Shift-drag to move"])
+click("Lock position")
+scripts.OnEnter(frame)
+assert(not tip["Position locked"])
+click("Lock position")
 scripts.OnLeave(frame)
 assert(not tip.open)
-click("Profile")
+click("Profile", "Minimal")
 scripts.OnEnter(frame)
 assert(not tip.open)
 function IsShiftKeyDown() return true end
@@ -302,7 +352,7 @@ local zone = "none"
 function GetInstanceInfo() return "Test", zone, 1, nil, nil, nil, nil, 71 end
 level, xp, bonus, buffs = 14, 0, nil, {}
 fire("PLAYER_ENTERING_WORLD")
-click("Estimate")
+click("Estimate", "Last 5 kills")
 assert(SimpleXPTrackerDB.window == 5)
 award(100, true)
 award(80, true)
@@ -322,7 +372,7 @@ level, xp = 15, 0
 fire("PLAYER_XP_UPDATE")
 noKills()
 for _, size in ipairs({10, 25}) do
-    click("Estimate")
+    click("Estimate", "Last " .. size .. " kills")
     assert(SimpleXPTrackerDB.window == size)
     award(200, true)
     for i = 1, size do award(100, true) end
@@ -334,11 +384,12 @@ fire("ADDON_LOADED", "SimpleXPTracker")
 fire("PLAYER_ENTERING_WORLD")
 assert(SimpleXPTrackerDB.window == 25)
 noKills()
-click("Estimate")
+click("Estimate", "Last kill")
 assert(SimpleXPTrackerDB.window == 1)
 check("71 kills")
 -- At 3900 / 11000, verified kills still award 100 base XP.
-click("Restore display defaults")
+click("Restore defaults")
+click("Confirm reset")
 local entries = {{isHeader=true}, {questID=1}, {questID=2}, {questID=1}, {questID=3}, {questID=4}}
 local reward, scans = 1100, 0
 C_QuestLog = {
@@ -376,7 +427,17 @@ assert(scans == 1 and not strip.created)
 check("71 kills")
 check("|cffffd100(+1100)")
 check("1h 59m")
-click("Quest settings")
+click("Reputation")
+click("Track reputation")
+assert(not control("Faction name").enabled)
+click("Track reputation")
+click("Dungeons")
+click("Show runs line")
+assert(not control("Runs size").enabled)
+click("Show runs line")
+click("Runs size", "125%")
+assert(SimpleXPTrackerDB.runScale == 125)
+click("Quests")
 click("Blizzard XP bar")
 assert(strip.visible and strip.x == 390 and strip.width == 110 and strip.height < 10)
 bar.width = 550
@@ -438,7 +499,14 @@ end
 now = now + 10
 watch(1,20000)
 check("6600 XP")
+click("Reputation")
+assert(not control("Prefer reputation").checked)
 scripts.OnMouseUp(frame,"LeftButton")
+assert(control("Prefer reputation").checked)
+tip = {}
+scripts.OnEnter(frame)
+assert(tip["Shift-drag to move"])
+scripts.OnLeave(frame)
 check("1000 Rep")
 check("Revered")
 watch(1,20010)
@@ -452,6 +520,7 @@ check("~89 kills")
 watch(2,20000)
 noKills()
 scripts.OnMouseUp(frame,"LeftButton")
+assert(not control("Prefer reputation").checked)
 check("6500 XP")
 maxed = true
 fire("PLAYER_ENTERING_WORLD")
@@ -501,9 +570,12 @@ assert(not runText)
 scripts.OnEnter(frame)
 assert(tip.Deadmines == "~7 Runs")
 zoneInto("party")
+click("Dungeons")
+assert(control("Save clear").enabled)
 level,xp = level+1, 200
 fire("PLAYER_XP_UPDATE")
-SlashCmdList.SIMPLEXPTRACKER("finish")
+click("Save clear")
+assert(not control("Save clear").enabled)
 assert(SimpleXPTrackerDB.clears[1].xp == 5100)
 maxed = true
 watch(2,20000)
@@ -511,4 +583,185 @@ zoneInto("party")
 watch(2,20200)
 SlashCmdList.SIMPLEXPTRACKER("finish")
 assert(runText:find("~4 Runs"))
+-- No LFG signal or English encounter name. Failed encounters never confirm.
+maxed, watched, bonus, xp = false, nil, nil, 100
+fire("UPDATE_FACTION")
+local function dungeon(id,name)
+    callbacks[2] = nil
+    function GetInstanceInfo() return name,"party",1,nil,nil,nil,nil,id end
+    fire("PLAYER_ENTERING_WORLD")
+end
+local clears = SimpleXPTrackerDB.clears
+local start = #clears
+dungeon(209,"Zul'Farrak")
+award(500,false)
+event("ENCOUNTER_END",600,"Chief Ukorz Sandscalp",1,5,0)
+event("BOSS_KILL",2747,"Edwin VanCleef")
+assert(not callbacks[2])
+event("BOSS_KILL",600,"Localized name")
+assert(callbacks[2], "missing final encounter ID")
+callbacks[2]()
+assert(#clears == start+1 and clears[1].xp == 500 and runText)
+-- An early manual finish must leave the attempt available for late rewards.
+dungeon(999,"Other")
+SlashCmdList.SIMPLEXPTRACKER("finish")
+award(400,false)
+SlashCmdList.SIMPLEXPTRACKER("finish")
+assert(#clears == start+2 and clears[1].xp == 400)
+-- If rested XP runs out, use the ordinary portion for the next unboosted run.
+bonus = 200
+dungeon(36,"Deadmines")
+bonus = nil
+award(400,false)
+event("CHAT_MSG_COMBAT_XP_GAIN","Edwin VanCleef dies, you gain 100 experience.")
+xp = xp + 100
+fire("PLAYER_XP_UPDATE")
+timer()
+assert(callbacks[2], "missing kill fallback")
+callbacks[2]()
+assert(#clears == start+3 and clears[1].xp == 400 and not clears[1].rested and runText)
+-- Shared maps need separate samples per wing.
+dungeon(189,"Scarlet Monastery")
+award(100,false)
+event("BOSS_KILL",448,"Herod")
+callbacks[2]()
+local armory = clears[1].key
+dungeon(189,"Scarlet Monastery")
+award(300,false)
+event("ENCOUNTER_END",447,"Arcanist Doan",1,5,1)
+event("LFG_COMPLETION_REWARD")
+callbacks[2]()
+assert(#clears == start+5 and clears[1].key ~= armory and runText)
+-- A queued confirmation cannot commit the next attempt after a fast exit.
+dungeon(2998,"Excavation Site")
+award(200,false)
+event("BOSS_KILL",3482,nil)
+local delayed = callbacks[2]
+zoneInto("none")
+dungeon(2998,"Excavation Site")
+award(100,false)
+delayed()
+assert(#clears == start+6 and clears[1].xp == 200)
+dungeon(36,"Deadmines")
+award(300,false)
+event("BOSS_KILL",2747,nil)
+callbacks[2]()
+local count = #clears
+event("QUEST_TURNED_IN",42,125)
+award(125,false)
+event("LFG_COMPLETION_REWARD")
+award(500,false)
+zoneInto("none")
+assert(#clears == count and clears[1].xp == 800, "late completion XP")
+dungeon(36,"Deadmines")
+award(300,false)
+event("BOSS_KILL",2747,nil)
+xp = xp + 500
+zoneInto("none")
+assert(clears[1].xp == 800, "reward before XP notification")
+dungeon(36,"Deadmines")
+event("BOSS_KILL",2747,nil)
+callbacks[2]()
+award(250,false)
+callbacks[2]()
+assert(clears[1].xp == 250, "retry empty reward")
+local before = clears[1]
+now = now + 11
+event("LFG_COMPLETION_REWARD")
+award(100,false)
+zoneInto("none")
+assert(clears[1] == before, "expired signal replaced the previous clear")
+dungeon(36,"Deadmines")
+award(300,false)
+event("PLAYER_ENTERING_WORLD",false,true)
+award(100,false)
+event("BOSS_KILL",2747,nil)
+assert(not callbacks[2] and clears[1] == before, "reload started a partial run")
+dungeon(36,"Deadmines")
+click("Track runs")
+click("Track runs")
+assert(not control("Save clear").enabled)
+zoneInto("none")
+xp = xp + 700
+local readXP = UnitXP
+function UnitXP() return nil end
+dungeon(36,"Deadmines")
+UnitXP = readXP
+award(300,false)
+assert(not control("Save clear").enabled, "stale entry XP")
+xp = 10500
+dungeon(36,"Deadmines")
+award(300,false)
+event("BOSS_KILL",2747,nil)
+callbacks[2]()
+level, xp = level+1, 300
+fire("PLAYER_XP_UPDATE")
+event("LFG_COMPLETION_REWARD")
+callbacks[2]()
+assert(clears[1].xp == 800, "late reward crossed a level")
+local readCap = UnitXPMax
+function UnitXPMax() return nil end
+maxed = true
+watch(3,20500)
+check("500 Rep")
+dungeon(36,"Deadmines")
+watch(3,20600)
+event("LFG_COMPLETION_REWARD")
+callbacks[2]()
+assert(runText:find("~4 Runs"))
+watched = nil
+fire("UPDATE_FACTION")
+scripts.OnEnter(frame)
+assert(not visible)
+UnitXPMax = readCap
+maxed = false
+level, xp, bonus = level+1, 0, 200
+zoneInto("none")
+bonus = 60
+fire("UPDATE_EXHAUSTION")
+award(140, true)
+assert(SimpleXPTrackerDB.baseXP == 70, "early partial pool drop")
+bonus = nil
+fire("UPDATE_EXHAUSTION")
+award(130, true)
+assert(SimpleXPTrackerDB.baseXP == 100, "rested pool dropped before kill")
+check("108 kills")
+bonuses(false, 0, 200)
+locked, bonus = true, nil
+fire("PLAYER_REGEN_DISABLED")
+award(200, true)
+award(100, true)
+assert(SimpleXPTrackerDB.baseXP == 100, "hidden rested pool reused")
+locked = false
+fire("PLAYER_REGEN_ENABLED")
+timer()
+check("105 kills")
+award(125, true)
+assert(SimpleXPTrackerDB.baseXP == 125)
+bonuses(false, 0, 100)
+bonus = nil
+fire("UPDATE_EXHAUSTION")
+now = now + 1
+award(150, true)
+assert(SimpleXPTrackerDB.baseXP == 150, "old exhaustion applied to a later kill")
+-- Keep working character settings and good history when upgrading a damaged save.
+local function reloadWith(history)
+    controls, panel = {}, nil
+    SimpleXPTrackerDB = {x=12, y=-34, profile="Detailed", tip="Detailed", size=125,
+        runScale="invalid", clears=history}
+    assert(loadfile("SimpleXPTracker/SimpleXPTracker.lua"))("SimpleXPTracker")
+    fire("ADDON_LOADED", "SimpleXPTracker")
+    zoneInto("none")
+    panel.OnShow()
+    local db = SimpleXPTrackerDB
+    assert(db.x == 12 and db.y == -34 and db.size == 125 and db.profile == "Detailed")
+    assert(db.runScale == 90)
+    return db.clears
+end
+assert(#reloadWith("invalid") == 0)
+local kept = reloadWith({{name="Bad",rested=false}, clears[1], false, clears[2]})
+assert(#kept == 2 and kept[1].key == clears[1].key and kept[2].key == clears[2].key)
+assert(runText)
+scripts.OnEnter(frame)
+assert(tip[kept[1].name])
 print("Widget checks passed")
