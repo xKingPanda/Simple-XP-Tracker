@@ -289,6 +289,12 @@ fire("PLAYER_ENTERING_WORLD")
 assert(SimpleXPTrackerDB.time == "hm" and not SimpleXPTrackerDB.x and not SimpleXPTrackerDB.etaSeconds)
 noKills()
 panel.OnShow()
+click("Quests")
+SlashCmdList.SIMPLEXPTRACKER("time off")
+assert(not control("Ready to Level").enabled and not control("Time to level").enabled)
+SlashCmdList.SIMPLEXPTRACKER("time hm")
+assert(control("Ready to Level").enabled and control("Time to level").enabled)
+click("Display")
 click("Kills")
 assert(not control("Boosted kills").enabled)
 click("Kills")
@@ -493,7 +499,14 @@ end
 now = now + 10
 watch(1,20000)
 check("6600 XP")
+click("Reputation")
+assert(not control("Prefer reputation").checked)
 scripts.OnMouseUp(frame,"LeftButton")
+assert(control("Prefer reputation").checked)
+tip = {}
+scripts.OnEnter(frame)
+assert(tip["Shift-drag to move"])
+scripts.OnLeave(frame)
 check("1000 Rep")
 check("Revered")
 watch(1,20010)
@@ -507,6 +520,7 @@ check("~89 kills")
 watch(2,20000)
 noKills()
 scripts.OnMouseUp(frame,"LeftButton")
+assert(not control("Prefer reputation").checked)
 check("6500 XP")
 maxed = true
 fire("PLAYER_ENTERING_WORLD")
@@ -720,4 +734,24 @@ fire("UPDATE_EXHAUSTION")
 now = now + 1
 award(150, true)
 assert(SimpleXPTrackerDB.baseXP == 150, "old exhaustion applied to a later kill")
+-- Keep working character settings and good history when upgrading a damaged save.
+local function reloadWith(history)
+    controls, panel = {}, nil
+    SimpleXPTrackerDB = {x=12, y=-34, profile="Detailed", tip="Detailed", size=125,
+        runScale="invalid", clears=history}
+    assert(loadfile("SimpleXPTracker/SimpleXPTracker.lua"))("SimpleXPTracker")
+    fire("ADDON_LOADED", "SimpleXPTracker")
+    zoneInto("none")
+    panel.OnShow()
+    local db = SimpleXPTrackerDB
+    assert(db.x == 12 and db.y == -34 and db.size == 125 and db.profile == "Detailed")
+    assert(db.runScale == 90)
+    return db.clears
+end
+assert(#reloadWith("invalid") == 0)
+local kept = reloadWith({{name="Bad",rested=false}, clears[1], false, clears[2]})
+assert(#kept == 2 and kept[1].key == clears[1].key and kept[2].key == clears[2].key)
+assert(runText)
+scripts.OnEnter(frame)
+assert(tip[kept[1].name])
 print("Widget checks passed")
