@@ -689,6 +689,16 @@ dungeon(36,"Deadmines")
 UnitXP = readXP
 award(300,false)
 assert(not control("Save clear").enabled, "stale entry XP")
+xp = 10500
+dungeon(36,"Deadmines")
+award(300,false)
+event("BOSS_KILL",2747,nil)
+callbacks[2]()
+level, xp = level+1, 300
+fire("PLAYER_XP_UPDATE")
+event("LFG_COMPLETION_REWARD")
+callbacks[2]()
+assert(clears[1].xp == 800, "late reward crossed a level")
 local readCap = UnitXPMax
 function UnitXPMax() return nil end
 maxed = true
