@@ -20,7 +20,9 @@ Adjust text size from 80% to 150%, shorten large XP amounts, or lock Shift-drag.
 
 ## Dungeon runs
 
-Enter a five-player instance with tracking enabled. The tracker recognizes supported final bosses by encounter ID or English name, including English kill XP messages. A dungeon completion reward also confirms a clear. For other routes, use `/sxp finish` **inside the dungeon after the final rewards arrive**. If there are no measurable rewards yet, you can retry. Leaving alone discards the attempt. Joining midway or reloading inside can produce a partial sample. Avoid confirming partial runs.
+Enter a five-player instance with tracking enabled. The tracker recognizes supported final bosses by encounter ID or English name, including English kill XP messages. A dungeon completion reward also confirms a clear. For other routes, use `/sxp finish` **inside the dungeon after the final rewards arrive**. If there are no measurable rewards yet, you can retry. Leaving alone discards the attempt. Logging in, reloading or enabling tracking inside a dungeon skips that attempt. If Dungeons says **Waiting for next dungeon**, tracking resumes on a fresh entry. Joining a group already partway through a run can still produce a partial sample.
+
+When a boss signal arrives first, a dungeon finder reward within 10 seconds of the saved clear can update that same entry. A quick exit uses the latest available XP. Rewards received after leaving may be missed.
 
 The centered line estimates runs to the next level or watched standing. Hover for the last reward and duration. **Dungeons** shows the current run or last clear. Use **Save clear** for a missed completion before leaving. This tab controls line size, visibility and optional quest subtraction. By default five outdoor kills hide the line. Timed options begin on the first outdoor kill.
 
@@ -62,7 +64,7 @@ The format is saved per character. Hours are omitted below one hour in the defau
 
 ## Read the estimate
 
-- **Kills** assumes the same XP per enemy. With 115 XP per kill, 4,255 XP takes 37 kills and 4,256 takes 38. The tracker matches English kill messages to a player XP change within half a second. Unmatched messages leave the last valid sample intact.
+- **Kills** assumes the same XP per enemy. With 115 XP per kill, 4,255 XP takes 37 kills and 4,256 takes 38. The tracker matches English kill messages to a player XP change within half a second. Unmatched messages and kills with an unreadable active rested pool leave the last valid sample intact.
 - **XP** is the amount left in the current level. A quest reduces this value without supplying a new kill sample.
 - **Time** uses XP gains from the last five minutes, including quests. Three gains spanning at least 30 seconds establish a pace. During downtime, the last estimate stays visible through combat, zoning and reloads. It refreshes when enough new data is available and resets on level-up.
 
@@ -70,7 +72,7 @@ In Last kill mode, the last matched kill supplies a per-character baseline that 
 
 ## Development
 
-Run `lua tests/widget.lua` from the repository root. The tests simulate WoW events. Before release, compare the count against consecutive solo kills on the Forever client, turn in a quest, move the widget and verify its position after `/reload`.
+Run `lua5.1 tests/widget.lua` from the repository root. The tests simulate WoW events. Before release, compare the count against consecutive solo kills on the Forever client, turn in a quest, move the widget and verify its position after `/reload`.
 
 See the [publishing guide](docs/Publishing.md) for packaging and updates.
 
