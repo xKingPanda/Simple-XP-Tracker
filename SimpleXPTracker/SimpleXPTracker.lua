@@ -499,12 +499,14 @@ local function targetHealth()
     end
 end
 
+local syncOptions
 frame:SetScript("OnMouseUp", function(_, key)
     local db = SimpleXPTrackerDB
     if key == "LeftButton" and db and faction and not db.disableRep and not db.noRepClick
         and not IsShiftKeyDown() and not moving and not capped() then
         db.repMode = not db.repMode
         render()
+        if syncOptions then syncOptions() end
     end
 end)
 
@@ -649,14 +651,19 @@ local function record(event, message)
     return true
 end
 
+local sizes = {80, 90, 100, 110, 125, 150}
+local sizeLabels = {}
+for _, size in ipairs(sizes) do sizeLabels[size] = size .. "%" end
+
+local function finite(value)
+    return type(value) == "number" and math.abs(value) < math.huge
+end
+
 local function loadPreferences()
     if type(SimpleXPTrackerDB) ~= "table" then SimpleXPTrackerDB = {} end
     local db = SimpleXPTrackerDB
     for _, key in ipairs({"baseXP", "etaSeconds", "x", "y"}) do
-        local value = db[key]
-        if type(value) ~= "number" or math.abs(value) == math.huge or value ~= value then
-            db[key] = nil
-        end
+        if not finite(db[key]) then db[key] = nil end
     end
     if (db.baseXP or 0) <= 0 then db.baseXP = nil end
     if (db.etaSeconds or 0) <= 0 then db.etaSeconds = nil end
@@ -664,6 +671,21 @@ local function loadPreferences()
     db.hideBonus = db.hideBonus == true
     if not windows[db.window] then db.window = 1 end
     if db.window == 1 then perKill = db.baseXP end
+    if not sizeLabels[db.size] then db.size = 100 end
+    if not sizeLabels[db.runScale] then db.runScale = 90 end
+    local history = {}
+    if type(db.clears) == "table" then
+        for _, sample in ipairs(db.clears) do
+            if type(sample) == "table" and type(sample.key) == "string" and type(sample.name) == "string"
+                and finite(sample.seconds) and sample.seconds >= 0 and type(sample.rested) == "boolean" then
+                if not finite(sample.xp) then sample.xp = 0 end
+                if not finite(sample.rep) then sample.rep = 0 end
+                if sample.xp > 0 or sample.rep > 0 then history[#history+1] = sample end
+                if #history == 12 then break end
+            end
+        end
+    end
+    db.clears = history
 end
 
 local function style(font)
@@ -699,12 +721,11 @@ frame:SetScript("OnEnter", function(self)
         if not capped() and not db.noRepClick then
             GameTooltip:AddLine(showingRep and "Click for XP" or "Click for reputation",.8,.8,.8)
         end
-        if showingRep then GameTooltip:Show() return end
     end
-    if questXP > 0 then
+    if not showingRep and questXP > 0 then
         GameTooltip:AddDoubleLine("Completed quests (" .. questCount .. ")", "+" .. number(questXP) .. " XP", 1, 1, 1, 1, .82, 0)
     end
-    if db.tip == "Detailed" then
+    if not showingRep and db.tip == "Detailed" then
         if perKill then
             local name = db.window == 1 and "Base XP per kill" or "Mean base XP (" .. #recent .. " samples)"
             GameTooltip:AddDoubleLine(name, string.format("%.1f", perKill))
@@ -858,16 +879,13 @@ local function registerOptions()
         db.compact, db.time = false, "hm"
         db.tip = name == "Minimal" and "Off" or name == "Detailed" and "Detailed" or "Basic"
     end
-    local sizes = {80, 90, 100, 110, 125, 150}
-    local percent = {}
-    for _, size in ipairs(sizes) do percent[size] = size .. "%" end
     fill(body, 0, 0, 456, 58, 0, 0, 0, .42)
     labelAt(body, "Preview", 10, 6, "GameFontNormalSmall")
     preview = labelAt(body, "", 10, 25)
     preview:SetWidth(436)
     preview:SetJustifyH("LEFT")
     menu(0, 72, "Profile", "profile", {"Minimal", "Standard", "Detailed"}, nil, preset)
-    menu(238, 72, "Text size", "size", sizes, percent)
+    menu(238, 72, "Text size", "size", sizes, sizeLabels)
     toggle(0, 126, "Kills", "hideKills", true)
     toggle(238, 126, "Boosted kills", "hideBonus", true, function() return not db.hideKills end)
     toggle(0, 154, "Remaining XP", "hideXP", true)
@@ -935,7 +953,7 @@ local function registerOptions()
         db.runHide = value
         outdoorKills, deadline, expired = 0,nil,false
     end, runsVisible)
-    menu(238, 108, "Runs size", "runScale", sizes, percent, nil, runsVisible)
+    menu(238, 108, "Runs size", "runScale", sizes, sizeLabels, nil, runsVisible)
     hint("Timers start on the first outdoor kill.", 164)
     toggle(0, 192, "Subtract quest XP", "runQuests", false, function() return tracking() and quests() end)
     heading("Current dungeon", 246)
@@ -947,6 +965,9 @@ local function registerOptions()
     panel:SetScript("OnShow", function() selectTab(page) end)
     local category = Settings.RegisterCanvasLayoutCategory(panel, "Simple XP Tracker")
     Settings.RegisterAddOnCategory(category)
+    return function()
+        if panel:IsShown() then selectTab(page) end
+    end
 end
 
 frame:RegisterEvent("ADDON_LOADED")
@@ -975,15 +996,12 @@ frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, suc
         self:UnregisterEvent(event)
         loadPreferences()
         local db = SimpleXPTrackerDB
-        if not ({[80]=true,[90]=true,[100]=true,[110]=true,[125]=true,[150]=true})[db.size] then db.size = 100 end
         if db.tip ~= "Detailed" and db.tip ~= "Off" then db.tip = "Basic" end
         if db.profile ~= "Minimal" and db.profile ~= "Detailed" and db.profile ~= "Custom" then db.profile = "Standard" end
         applySize()
         position()
-        db.clears = db.clears or {}
         db.runHide = visibility[db.runHide] and db.runHide or 1
-        db.runScale = db.runScale or 90
-        registerOptions()
+        syncOptions = registerOptions()
         for _, name in ipairs({"BOSS_KILL","ENCOUNTER_END","LFG_COMPLETION_REWARD"}) do
             if not C_EventUtils or not C_EventUtils.IsEventValid or C_EventUtils.IsEventValid(name) then
                 pcall(self.RegisterEvent,self,name)
@@ -1003,6 +1021,7 @@ frame:SetScript("OnEvent", function(self, event, arg, second, third, fourth, suc
             if formats[mode] then
                 SimpleXPTrackerDB.time = mode
                 render()
+                if syncOptions then syncOptions() end
                 print("Simple XP Tracker: time format " .. mode)
             elseif cmd == "finish" then
                 print(finishRun() and "Dungeon clear saved." or "No active run with measurable rewards.")
